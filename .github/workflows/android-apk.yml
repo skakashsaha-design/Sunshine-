@@ -3,52 +3,68 @@ name: Sunshine Android APK Builder
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: sunshine-android-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Generate Wrapper and Build APK
+    name: Build Sunshine APK
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 2. Setup Java
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Gradle
+      # 3. Setup Gradle caching
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
 
-      - name: Generate Gradle Wrapper
+      # 4. Check Gradle Wrapper
+      - name: Check Gradle Wrapper
         run: |
-          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          test -f gradlew
+          test -f gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
 
-      - name: Save Wrapper Files to Repository
-        if: github.event_name != 'pull_request'
+      # 5. Generate missing debug signing key
+      - name: Generate Debug Keystore
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradlew gradlew.bat gradle/wrapper/
-          if ! git diff --cached --quiet; then
-            git commit -m "Add Gradle Wrapper"
-            git push
-          fi
+          keytool -genkeypair \
+            -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
+      # 6. Build Debug APK
       - name: Build Debug APK
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug \
+            --no-daemon \
+            --stacktrace
 
-      - name: Upload APK
+      # 7. Upload APK
+      - name: Upload Sunshine APK
         uses: actions/upload-artifact@v4
         with:
           name: Sunshine-Android-APK
@@ -56,12 +72,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # 8. Build summary
       - name: Build Summary
         if: always()
         run: |
           echo "## Sunshine APK Build" >> "$GITHUB_STEP_SUMMARY"
+
           if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
             echo "APK successfully generated." >> "$GITHUB_STEP_SUMMARY"
+            du -h app/build/outputs/apk/debug/app-debug.apk >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "APK build failed. Check the logs." >> "$GITHUB_STEP_SUMMARY"
+            echo "APK build failed. Check workflow logs." >> "$GITHUB_STEP_SUMMARY"
           fi
