@@ -31,6 +31,13 @@ data class SunData(
     val isTwilight: Boolean
 )
 
+data class MoonPhaseDateEntry(
+    val phaseName: String,
+    val dateFormatted: String,
+    val daysAway: Int,
+    val epochMs: Long
+)
+
 data class MoonData(
     val phaseType: MoonPhaseType,
     val phaseFraction: Double,
@@ -42,27 +49,102 @@ data class MoonData(
     val moonAzimuthDeg: Double,
     val moonDistanceKm: Int,
     val nextFullMoonDate: String,
-    val nextNewMoonDate: String
+    val nextNewMoonDate: String,
+    val nextFirstQuarterDate: String = "",
+    val nextLastQuarterDate: String = "",
+    val upcomingPhases: List<MoonPhaseDateEntry> = emptyList()
 )
 
 data class StarConstellationInfo(
     val name: String,
     val bestVisibility: String,
     val direction: String,
+    val magnitudeNote: String = "",
+    val hemisphereNote: String = "Global",
     val description: String
 )
 
 data class AstronomyEventInfo(
+    val id: String = "",
     val title: String,
     val dateStr: String,
+    val epochMs: Long = 0L,
+    val category: String = "Sky Event",
     val description: String
+)
+
+data class SkyStarPoint(
+    val id: String,
+    val name: String,
+    val constellation: String,
+    val rightAscensionHours: Double,
+    val declinationDeg: Double,
+    val magnitude: Double,
+    val spectralColorArgb: Long,
+    val altitudeDeg: Double,
+    val azimuthDeg: Double,
+    val normX: Float,
+    val normY: Float,
+    val isVisible: Boolean
+)
+
+data class SkyConstellationLine(
+    val constellation: String,
+    val fromStarId: String,
+    val toStarId: String
+)
+
+data class VisiblePlanetInfo(
+    val name: String,
+    val nameBn: String,
+    val symbol: String,
+    val colorArgb: Long,
+    val altitudeDeg: Double,
+    val azimuthDeg: Double,
+    val normX: Float,
+    val normY: Float,
+    val magnitudeLabel: String,
+    val directionLabel: String,
+    val isVisible: Boolean
+)
+
+data class MeteorShowerInfo(
+    val id: String,
+    val name: String,
+    val nameBn: String,
+    val peakDateStr: String,
+    val activeWindow: String,
+    val zhrPerHour: Int,
+    val radiantConstellation: String,
+    val altitudeDeg: Double,
+    val azimuthDeg: Double,
+    val normX: Float,
+    val normY: Float,
+    val isRadiantUp: Boolean,
+    val isActiveNow: Boolean
+)
+
+data class SkyMapData(
+    val epochMs: Long,
+    val localSiderealTimeStr: String,
+    val stars: List<SkyStarPoint>,
+    val constellationLines: List<SkyConstellationLine>,
+    val planets: List<VisiblePlanetInfo>,
+    val moonNormX: Float,
+    val moonNormY: Float,
+    val sunNormX: Float,
+    val sunNormY: Float,
+    val meteorShowers: List<MeteorShowerInfo>
 )
 
 data class AstronomySnapshot(
     val sun: SunData,
     val moon: MoonData,
+    val stargazingScore: Int = 80,
+    val stargazingLabel: String = "Good Viewing",
     val constellations: List<StarConstellationInfo>,
     val events: List<AstronomyEventInfo>,
     val calculatedAtEpochMs: Long,
-    val origin: DataOrigin = DataOrigin.CALCULATED
+    val origin: DataOrigin = DataOrigin.CALCULATED,
+    val skyMap: SkyMapData? = null
 )

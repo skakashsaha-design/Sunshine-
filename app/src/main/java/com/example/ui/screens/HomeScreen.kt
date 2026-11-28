@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.repository.AlertsAndDisastersBundle
 import com.example.domain.calc.GeoUtils
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.UiState
 import com.example.ui.components.AnimatedWeatherIcon
@@ -57,8 +58,15 @@ fun HomeScreen(
     onOpenAlerts: () -> Unit,
     onSelectAlert: (WeatherAlert) -> Unit,
     onOpenTripPlanner: () -> Unit = {},
+    onOpenDisasterTips: () -> Unit = {},
+    onOpenEmergencyNumbers: () -> Unit = {},
+    onOpenLifestyleHealth: () -> Unit = {},
+    onOpenGarden: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+    val isBn = prefs.language == AppLanguage.BENGALI
     var locationMenuOpen by remember { mutableStateOf(false) }
     var aiAnalysisExpanded by remember { mutableStateOf(false) }
 
@@ -218,7 +226,8 @@ fun HomeScreen(
                     val bundle = weatherState.data
                     val cur = bundle.current
                     val today = bundle.daily.firstOrNull()
-                    val timeFmt = SimpleDateFormat("HH:mm", Locale.US).format(Date(bundle.lastUpdatedEpochMs))
+                    val timeFmtRaw = SimpleDateFormat("HH:mm", Locale.US).format(Date(bundle.lastUpdatedEpochMs))
+                    val timeFmt = GeoUtils.formatTimeString(timeFmtRaw, prefs.timeFormat)
 
                     // Status & Provider Transparency Strip
                     item {
@@ -242,6 +251,20 @@ fun HomeScreen(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
+                                if (bundle.isCombinedEnsemble) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "COMBINED APIS",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "${bundle.activeProvider.displayName} · ${stringResource(R.string.status_last_updated, timeFmt)}",
                                     style = MaterialTheme.typography.labelMedium,
@@ -249,6 +272,21 @@ fun HomeScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+
+                            if (bundle.isCombinedEnsemble && !bundle.combinedSourcesSummary.isNullOrBlank()) {
+                                Surface(
+                                    color = cardBg,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = bundle.combinedSourcesSummary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
 
                             if (bundle.usedFallback && bundle.fallbackReason != null) {
@@ -300,7 +338,7 @@ fun HomeScreen(
                                         color = cardFg
                                     )
                                     Text(
-                                        text = cur.conditionLabel,
+                                        text = strings.conditionLabel(cur.condition, cur.conditionLabel),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Medium,
                                         color = cardFg
@@ -336,7 +374,8 @@ fun HomeScreen(
                                     condition = cur.condition,
                                     isDay = cur.isDay,
                                     animationLevel = prefs.animationLevel,
-                                    size = 94.dp
+                                    size = 94.dp,
+                                    iconPack = prefs.iconPack
                                 )
                             }
                         }
@@ -429,7 +468,7 @@ fun HomeScreen(
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
                                                     Text(
-                                                        text = hour.isoTime.substringAfter("T", "").take(5).ifBlank { "--" },
+                                                        text = GeoUtils.formatTimeString(hour.isoTime.substringAfter("T", "").take(5), prefs.timeFormat),
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -437,7 +476,8 @@ fun HomeScreen(
                                                         condition = hour.condition,
                                                         isDay = hour.isDay,
                                                         animationLevel = AnimationLevel.OFF,
-                                                        size = 30.dp
+                                                        size = 30.dp,
+                                                        iconPack = prefs.iconPack
                                                     )
                                                     Text(
                                                         text = GeoUtils.formatTemperature(hour.temperatureC, prefs.temperatureUnit, false),
@@ -637,14 +677,16 @@ fun HomeScreen(
                                 HomeMetricTile(
                                     title = stringResource(R.string.rain_probability),
                                     value = cur.rainProbabilityPercent?.let { "$it%" } ?: "N/A",
-                                    subtitle = cur.precipitationMm?.let { "${String.format(Locale.US, "%.1f", it)} mm now" } ?: "Tap for forecast",
+                                    subtitle = cur.precipitationMm?.let { "${GeoUtils.formatPrecipitation(it, prefs.precipitationUnit)} now" } ?: "Tap for forecast",
                                     icon = Icons.Default.WaterDrop,
                                     onClick = onOpenForecast,
                                     modifier = Modifier.weight(1f)
                                 )
+                                val aqiPrimary = if (prefs.aqiScale == AqiScalePreference.EU_EAQI) aqiData?.europeanAqi else aqiData?.usAqi
+                                val aqiTitle = if (prefs.aqiScale == AqiScalePreference.EU_EAQI) "Air Quality (EU)" else stringResource(R.string.air_quality)
                                 HomeMetricTile(
-                                    title = stringResource(R.string.air_quality),
-                                    value = aqiData?.usAqi?.toString() ?: "N/A",
+                                    title = aqiTitle,
+                                    value = aqiPrimary?.toString() ?: "N/A",
                                     subtitle = aqiData?.category?.label ?: "Tap for pollutants",
                                     icon = Icons.Default.Air,
                                     accentColor = aqiData?.usAqi?.let { aqiColor(it) },
@@ -666,12 +708,151 @@ fun HomeScreen(
                                 )
                                 HomeMetricTile(
                                     title = stringResource(R.string.sunrise_sunset),
-                                    value = astronomy?.sun?.sunriseTime ?: "N/A",
-                                    subtitle = "Set ${astronomy?.sun?.sunsetTime ?: "N/A"} · ${astronomy?.moon?.phaseType?.label ?: ""}",
+                                    value = GeoUtils.formatTimeString(astronomy?.sun?.sunriseTime, prefs.timeFormat),
+                                    subtitle = "Set ${GeoUtils.formatTimeString(astronomy?.sun?.sunsetTime, prefs.timeFormat)} · ${astronomy?.moon?.phaseType?.label ?: ""}",
                                     icon = Icons.Default.WbTwilight,
                                     onClick = onOpenAstronomy,
                                     modifier = Modifier.weight(1f)
                                 )
+                            }
+                        }
+                    }
+
+                    // Safety, Emergency & Lifestyle Quick Dock
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_safety_quick_dock"),
+                            shape = RoundedCornerShape(18.dp),
+                            color = cardBg,
+                            contentColor = cardFg
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = onOpenDisasterTips,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_tips"),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.HealthAndSafety, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Tips & SOS", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                                FilledTonalButton(
+                                    onClick = onOpenEmergencyNumbers,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_emergency"),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.LocalHospital, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("SOS Dial", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                                FilledTonalButton(
+                                    onClick = onOpenLifestyleHealth,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_lifestyle"),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isBn) "নিরাপত্তা" else "Safety Radar", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    // Garden, English+Bangla Calendar & Star Map Quick Access Row
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_lifestyle_tools_dock"),
+                            shape = RoundedCornerShape(18.dp),
+                            color = cardBg,
+                            contentColor = cardFg
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = onOpenGarden,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_garden"),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Spa, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isBn) "বাগান" else "Garden", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                                FilledTonalButton(
+                                    onClick = onOpenCalendar,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_calendar"),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isBn) "বাংলা পঞ্জিকা" else "EN+BN Cal", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                                FilledTonalButton(
+                                    onClick = onOpenAstronomy,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_starmap"),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.NightsStay, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (isBn) "তারার আকাশ" else "Star Map", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    // Local Ground Station Observation Card (when nearby METAR reported)
+                    bundle.localObservation?.let { obs ->
+                        item {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable(onClick = onOpenDetail)
+                                    .testTag("home_local_observation_card"),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.90f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Sensors, contentDescription = "Local station observation")
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            OriginBadge(DataOrigin.OBSERVED)
+                                            Text(
+                                                text = "Station ${obs.stationIcao} (${obs.distanceKm.roundToInt()} km)",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text(
+                                            text = "Observed ${GeoUtils.formatTemperature(obs.tempC, prefs.temperatureUnit)} · Wind ${GeoUtils.formatWind(obs.windSpeedKmh, prefs.windUnit)} · ${obs.weatherText}${if (bundle.nearbyObservations.size > 1) " (+${bundle.nearbyObservations.size - 1} stations)" else ""}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "View station telemetry")
+                                }
                             }
                         }
                     }

@@ -104,4 +104,18 @@ class NetworkClient(cacheDir: File? = null) {
             }
         }.getOrNull()
     }
+
+    suspend fun pingUrl(url: String): Triple<Boolean, Int?, Long> = withContext(Dispatchers.IO) {
+        val start = System.nanoTime()
+        runCatching {
+            val req = Request.Builder().url(url).get().build()
+            httpClient.newCall(req).execute().use { resp ->
+                val elapsedMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+                Triple(resp.isSuccessful || resp.code in 200..499, resp.code, elapsedMs)
+            }
+        }.getOrElse {
+            val elapsedMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+            Triple(false, null, elapsedMs)
+        }
+    }
 }

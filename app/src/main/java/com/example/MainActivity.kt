@@ -16,8 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.domain.i18n.AppLocalization
+import com.example.domain.i18n.LocalAppStrings
 import com.example.ui.MainViewModel
 import com.example.ui.SkyPulseRoot
 import com.example.ui.UiState
@@ -58,10 +62,14 @@ class MainActivity : ComponentActivity() {
                     localizedAssets = configCtx.assets
                 )
             }
+            val appStrings = remember(prefs.language) { AppLocalization.forLanguage(prefs.language) }
+            val layoutDirection = if (prefs.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
             CompositionLocalProvider(
                 LocalContext provides localizedContext,
                 LocalConfiguration provides localizedConfig,
+                LocalLayoutDirection provides layoutDirection,
+                LocalAppStrings provides appStrings,
                 LocalActivityResultRegistryOwner provides this@MainActivity,
                 LocalOnBackPressedDispatcherOwner provides this@MainActivity
             ) {

@@ -25,9 +25,9 @@ interface OpenMeteoWeatherApi {
 
     companion object {
         const val DEFAULT_CURRENT_VARS =
-            "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,wet_bulb_temperature_2m,visibility,uv_index,shortwave_radiation,soil_temperature_0cm,soil_moisture_0_to_1cm,cape,freezing_level_height"
+            "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,wet_bulb_temperature_2m,visibility,uv_index,shortwave_radiation,soil_temperature_0cm,soil_moisture_0_to_1cm,cape,freezing_level_height,vapour_pressure_deficit,et0_fao_evapotranspiration"
         const val DEFAULT_HOURLY_VARS =
-            "temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,snowfall,weather_code,pressure_msl,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day"
+            "temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,snowfall,weather_code,pressure_msl,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day,cape,snow_depth"
         const val DEFAULT_DAILY_VARS =
             "weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,relative_humidity_2m_mean"
     }
@@ -99,7 +99,9 @@ data class OpenMeteoCurrentDto(
     @Json(name = "soil_temperature_0cm") val soilTemperature0cm: Double? = null,
     @Json(name = "soil_moisture_0_to_1cm") val soilMoisture0To1cm: Double? = null,
     @Json(name = "cape") val cape: Double? = null,
-    @Json(name = "freezing_level_height") val freezingLevelHeight: Double? = null
+    @Json(name = "freezing_level_height") val freezingLevelHeight: Double? = null,
+    @Json(name = "vapour_pressure_deficit") val vapourPressureDeficit: Double? = null,
+    @Json(name = "et0_fao_evapotranspiration") val et0FaoEvapotranspiration: Double? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -124,7 +126,9 @@ data class OpenMeteoHourlyDto(
     @Json(name = "wind_direction_10m") val windDirection10m: List<Int?>? = null,
     @Json(name = "wind_gusts_10m") val windGusts10m: List<Double?>? = null,
     @Json(name = "uv_index") val uvIndex: List<Double?>? = null,
-    @Json(name = "is_day") val isDay: List<Int?>? = null
+    @Json(name = "is_day") val isDay: List<Int?>? = null,
+    @Json(name = "cape") val cape: List<Double?>? = null,
+    @Json(name = "snow_depth") val snowDepth: List<Double?>? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -248,7 +252,9 @@ fun OpenMeteoForecastDto.toProviderSnapshot(elapsedMs: Long): ProviderSnapshot {
                 dewPointC = hDto.dewPoint2m?.getOrNull(i),
                 visibilityKm = hDto.visibility?.getOrNull(i)?.div(1000.0),
                 uvIndex = hDto.uvIndex?.getOrNull(i),
-                origin = DataOrigin.FORECAST
+                origin = DataOrigin.FORECAST,
+                capeJoulesKg = hDto.cape?.getOrNull(i),
+                snowDepthCm = hDto.snowDepth?.getOrNull(i)?.times(100.0)
             )
         }
     }
@@ -323,7 +329,12 @@ fun OpenMeteoForecastDto.toProviderSnapshot(elapsedMs: Long): ProviderSnapshot {
         soilTempC = cur.soilTemperature0cm,
         surfaceTempC = cur.soilTemperature0cm,
         capeJoulesKg = cur.cape,
-        origin = DataOrigin.MODEL_ESTIMATE
+        origin = DataOrigin.MODEL_ESTIMATE,
+        surfacePressureHpa = cur.surfacePressure,
+        vaporPressureDeficitKpa = cur.vapourPressureDeficit,
+        evapotranspirationMm = cur.et0FaoEvapotranspiration,
+        showersMm = cur.showers,
+        snowDepthCm = hDto?.snowDepth?.getOrNull(0)?.times(100.0)
     )
 
     return ProviderSnapshot(

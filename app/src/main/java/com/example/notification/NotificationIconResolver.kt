@@ -116,6 +116,12 @@ object NotificationIconResolver {
         label = "Air quality warning icon"
     )
 
+    fun forAstronomyEvent(): NotificationIconSpec = NotificationIconSpec(
+        smallIconRes = R.drawable.ic_notif_astronomy,
+        accentColorArgb = 0xFF6366F1.toInt(),
+        label = "Special astronomy event reminder icon"
+    )
+
     fun createLargeBadgeBitmap(context: Context, spec: NotificationIconSpec): Bitmap? {
         return runCatching {
             val sizePx = 128

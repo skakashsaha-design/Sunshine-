@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.os.Build
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -9,18 +10,25 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.calc.RuntimePerformanceProfile
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.theme.ThemeAppearance
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,6 +36,8 @@ fun SettingsScreen(
     prefs: UserPreferences,
     runtimePerformance: RuntimePerformanceProfile,
     onUpdateLanguage: (AppLanguage) -> Unit,
+    onUpdateBilingualSafety: (Boolean) -> Unit = {},
+    onUpdateTtsConfig: (Float, Float) -> Unit = { _, _ -> },
     onUpdateTheme: (ThemeAppearance) -> Unit,
     onUpdateFontStyle: (FontStylePreset) -> Unit,
     onUpdateBackgroundStyle: (BackgroundStyle) -> Unit,
@@ -36,6 +46,12 @@ fun SettingsScreen(
     onUpdateTempUnit: (TemperatureUnit) -> Unit,
     onUpdateWindUnit: (WindUnit) -> Unit,
     onUpdatePressureUnit: (PressureUnit) -> Unit,
+    onUpdatePrecipitationUnit: (PrecipitationUnit) -> Unit,
+    onUpdateVisibilityUnit: (VisibilityUnit) -> Unit,
+    onUpdateTimeFormat: (TimeFormatPreference) -> Unit,
+    onUpdateAqiScale: (AqiScalePreference) -> Unit,
+    onUpdateCoordinateFormat: (CoordinateFormat) -> Unit,
+    onUpdateCombineWeatherApis: (Boolean) -> Unit,
     onUpdateProvider: (Boolean, ProviderId) -> Unit,
     onUpdateNotifications: (NotificationSettings) -> Unit,
     onUpdateAmbientVolume: (Float) -> Unit,
@@ -43,16 +59,44 @@ fun SettingsScreen(
     onUpdateWallpaperStatic: (Boolean) -> Unit,
     onUpdateIconPack: (IconPackPreset) -> Unit,
     onUpdatePersonalKeys: (PersonalApiKeys) -> Unit,
+    onUpdateCalendarCategories: (Set<CalendarEventCategory>) -> Unit = {},
+    onUpdateGardenReminders: (Boolean, Boolean) -> Unit = { _, _ -> },
+    onOpenApiManager: () -> Unit = {},
     onSendTestNotification: () -> Unit,
     onSendMorningBriefing: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val isBn = prefs.language == AppLanguage.BENGALI
     var keysDraft by remember(prefs.personalKeys) { mutableStateOf(prefs.personalKeys) }
+    var keysSavedFeedback by remember { mutableStateOf(false) }
     var pendingPreviewAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) pendingPreviewAction?.invoke()
+    }
+    var voiceTester by remember { mutableStateOf<TextToSpeech?>(null) }
+    LaunchedEffect(Unit) {
+        voiceTester = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                voiceTester?.language = Locale.forLanguageTag(prefs.language.ttsTag)
+                voiceTester?.setSpeechRate(prefs.ttsSpeechRate)
+                voiceTester?.setPitch(prefs.ttsPitch)
+            }
+        }
+    }
+    LaunchedEffect(prefs.language, prefs.ttsSpeechRate, prefs.ttsPitch) {
+        voiceTester?.language = Locale.forLanguageTag(prefs.language.ttsTag)
+        voiceTester?.setSpeechRate(prefs.ttsSpeechRate)
+        voiceTester?.setPitch(prefs.ttsPitch)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceTester?.stop()
+            voiceTester?.shutdown()
+        }
     }
 
     Scaffold(
@@ -80,21 +124,71 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Language
+                // Advanced Language, RTL & Voice Studio
                 item {
-                    SettingsSection("Language") {
+                    SettingsSection(strings.settingsLanguageSection) {
+                        Text(
+                            "14 UI, News & Voice languages (${AppLanguage.entries.count { it.isRtl }} RTL supported)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         FlowChipGroup(
                             items = AppLanguage.entries,
                             selected = prefs.language,
-                            labelFor = { it.displayName },
+                            labelFor = { "${it.displayName} (${it.englishName})${if (it.isRtl) " · RTL" else ""}" },
                             onSelect = onUpdateLanguage
                         )
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.bilingualSafetyTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(strings.bilingualSafetySubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = prefs.bilingualSafetyMode,
+                                onCheckedChange = onUpdateBilingualSafety,
+                                modifier = Modifier.testTag("settings_bilingual_safety")
+                            )
+                        }
+                        Text(
+                            "${strings.ttsSpeedLabel}: ${String.format(Locale.US, "%.2fx", prefs.ttsSpeechRate)}",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Slider(
+                            value = prefs.ttsSpeechRate,
+                            onValueChange = { onUpdateTtsConfig(it, prefs.ttsPitch) },
+                            valueRange = 0.6f..1.6f
+                        )
+                        Text(
+                            "${strings.ttsPitchLabel}: ${String.format(Locale.US, "%.2fx", prefs.ttsPitch)}",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Slider(
+                            value = prefs.ttsPitch,
+                            onValueChange = { onUpdateTtsConfig(prefs.ttsSpeechRate, it) },
+                            valueRange = 0.7f..1.4f
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val sample = "${strings.alertsCenterTitle}. ${strings.disasterTipsTitle}."
+                                voiceTester?.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "settings_test")
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_test_voice")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.testVoiceButton)
+                        }
                     }
                 }
 
                 // Custom Fonts, Themes & Backgrounds
                 item {
-                    SettingsSection("Custom Typography, Theme & Background") {
+                    SettingsSection("Custom Typography, Theme & Icon Packs") {
                         Text("Font Style", style = MaterialTheme.typography.labelLarge)
                         FlowChipGroup(
                             items = FontStylePreset.entries,
@@ -163,21 +257,43 @@ fun SettingsScreen(
                     }
                 }
 
-                // Units
+                // Expanded All Units & Formats
                 item {
-                    SettingsSection("Units") {
+                    SettingsSection("All Units & Measurement Scales") {
                         Text("Temperature", style = MaterialTheme.typography.labelLarge)
                         FlowChipGroup(TemperatureUnit.entries, prefs.temperatureUnit, { it.symbol }, onUpdateTempUnit)
-                        Text("Wind Speed", style = MaterialTheme.typography.labelLarge)
+                        Text("Wind Speed & Scale", style = MaterialTheme.typography.labelLarge)
                         FlowChipGroup(WindUnit.entries, prefs.windUnit, { it.symbol }, onUpdateWindUnit)
-                        Text("Pressure", style = MaterialTheme.typography.labelLarge)
+                        Text("Atmospheric Pressure", style = MaterialTheme.typography.labelLarge)
                         FlowChipGroup(PressureUnit.entries, prefs.pressureUnit, { it.symbol }, onUpdatePressureUnit)
+                        Text("Precipitation Amount", style = MaterialTheme.typography.labelLarge)
+                        FlowChipGroup(PrecipitationUnit.entries, prefs.precipitationUnit, { it.symbol }, onUpdatePrecipitationUnit)
+                        Text("Visibility Distance", style = MaterialTheme.typography.labelLarge)
+                        FlowChipGroup(VisibilityUnit.entries, prefs.visibilityUnit, { it.symbol }, onUpdateVisibilityUnit)
+                        Text("Clock Time Format", style = MaterialTheme.typography.labelLarge)
+                        FlowChipGroup(TimeFormatPreference.entries, prefs.timeFormat, { it.label }, onUpdateTimeFormat)
+                        Text("Air Quality Index Scale", style = MaterialTheme.typography.labelLarge)
+                        FlowChipGroup(AqiScalePreference.entries, prefs.aqiScale, { it.label }, onUpdateAqiScale)
+                        Text("Coordinate Format", style = MaterialTheme.typography.labelLarge)
+                        FlowChipGroup(CoordinateFormat.entries, prefs.coordinateFormat, { it.label }, onUpdateCoordinateFormat)
                     }
                 }
 
-                // Provider Selection
+                // Provider Selection + Combine Weather APIs
                 item {
-                    SettingsSection("Weather Data Provider") {
+                    SettingsSection("Weather Data Provider & API Fusion") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Combine Weather APIs (Optional Ensemble)", fontWeight = FontWeight.SemiBold)
+                                Text("Queries Open-Meteo, MET Norway & configured APIs in parallel and blends consensus telemetry", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = prefs.combineWeatherApis,
+                                onCheckedChange = onUpdateCombineWeatherApis,
+                                modifier = Modifier.testTag("settings_combine_apis")
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Automatic Smart Fallback", fontWeight = FontWeight.SemiBold)
@@ -200,7 +316,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // Notifications, Morning Briefing, BWOT & Worldwide
+                // Notifications, Morning Briefing, BWOT, Worldwide & Astronomy
                 item {
                     val ns = prefs.notificationSettings
                     SettingsSection("Notifications, Morning Briefing & Warnings") {
@@ -227,6 +343,7 @@ fun SettingsScreen(
                         ToggleRow("Air Quality Advisories", ns.aqiAlertsEnabled) { onUpdateNotifications(ns.copy(aqiAlertsEnabled = it)) }
                         ToggleRow("Nearby Disasters (within radius)", ns.disasterAlertsEnabled) { onUpdateNotifications(ns.copy(disasterAlertsEnabled = it)) }
                         ToggleRow("Worldwide Critical Hazard Alerts", ns.worldwideAlertsEnabled) { onUpdateNotifications(ns.copy(worldwideAlertsEnabled = it)) }
+                        ToggleRow("Special Astronomy Event Reminders", ns.astronomyRemindersEnabled) { onUpdateNotifications(ns.copy(astronomyRemindersEnabled = it)) }
 
                         Text("Nearby Disaster Radius: ${ns.disasterRadiusKm} km", style = MaterialTheme.typography.labelLarge)
                         Slider(
@@ -284,15 +401,37 @@ fun SettingsScreen(
                     }
                 }
 
-                // Optional Personal AI & Commercial Provider Keys
+                // Garden Reminders & Calendar Event Categories
                 item {
-                    SettingsSection("Optional API Add-ons & Personal AI") {
+                    SettingsSection(if (isBn) "বাগান রিমাইন্ডার ও পঞ্জিকা ইভেন্ট" else "${strings.gardenTitle} & ${strings.calendarTitle}") {
+                        ToggleRow(strings.wateringReminderLabel, prefs.gardenWateringReminderEnabled) {
+                            onUpdateGardenReminders(it, prefs.gardenPlantingReminderEnabled)
+                        }
+                        ToggleRow(strings.plantingReminderLabel, prefs.gardenPlantingReminderEnabled) {
+                            onUpdateGardenReminders(prefs.gardenWateringReminderEnabled, it)
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Text(strings.eventCategoriesTitle, style = MaterialTheme.typography.labelLarge)
+                        CalendarEventCategory.entries.forEach { cat ->
+                            val enabled = cat in prefs.enabledCalendarCategories
+                            ToggleRow(if (isBn) cat.labelBn else cat.labelEn, enabled) { checked ->
+                                val next = prefs.enabledCalendarCategories.toMutableSet()
+                                if (checked) next.add(cat) else next.remove(cat)
+                                onUpdateCalendarCategories(next)
+                            }
+                        }
+                    }
+                }
+
+                // Optional Personal AI & Commercial Provider Keys (no key validation gate — paste anything personal)
+                item {
+                    SettingsSection(if (isBn) "ঐচ্ছিক এপিআই ও AI কী" else "Optional Personal API & AI Keys") {
                         Text(
-                            "No API key is required for core weather, AQI, radar, astronomy, or Today AI Analysis. Enter optional personal AI or provider keys below — any non-blank string is accepted immediately for your personal account.",
+                            "No API key is required for core weather, AQI, radar, astronomy, or Today AI Analysis. Paste any personal AI or weather key below with 1 tap — no strict key-format gate is enforced.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        ToggleRow("Enable Optional Personal AI Brief", keysDraft.personalAiEnabled) {
+                        ToggleRow("Enable Optional Personal AI Brief & Chat", keysDraft.personalAiEnabled) {
                             keysDraft = keysDraft.copy(personalAiEnabled = it)
                         }
                         if (keysDraft.personalAiEnabled) {
@@ -301,58 +440,59 @@ fun SettingsScreen(
                                 items = AiProviderType.entries,
                                 selected = keysDraft.aiProvider,
                                 labelFor = { it.label },
-                                onSelect = { keysDraft = keysDraft.copy(aiProvider = it, personalAiEndpoint = if (it == AiProviderType.CUSTOM) keysDraft.personalAiEndpoint else it.defaultEndpoint) }
+                                onSelect = {
+                                    keysDraft = keysDraft.copy(
+                                        aiProvider = it,
+                                        personalAiEndpoint = it.defaultEndpoint,
+                                        personalAiModel = it.defaultModel
+                                    )
+                                }
                             )
                             Spacer(Modifier.height(6.dp))
                             OutlinedTextField(
                                 value = keysDraft.personalAiEndpoint.ifBlank { keysDraft.aiProvider.defaultEndpoint },
                                 onValueChange = { keysDraft = keysDraft.copy(personalAiEndpoint = it) },
-                                label = { Text("AI Endpoint URL (${keysDraft.aiProvider.defaultModel})") },
+                                label = { Text("AI Endpoint URL") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
-                                value = keysDraft.personalAiKey,
-                                onValueChange = { keysDraft = keysDraft.copy(personalAiKey = it) },
-                                label = { Text("AI API Key (${keysDraft.aiProvider.label})") },
+                                value = keysDraft.personalAiModel.ifBlank { keysDraft.aiProvider.defaultModel },
+                                onValueChange = { keysDraft = keysDraft.copy(personalAiModel = it) },
+                                label = { Text("AI Model ID (optional override)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            PasteableKeyField(
+                                value = keysDraft.personalAiKey,
+                                onValueChange = { keysDraft = keysDraft.copy(personalAiKey = it) },
+                                label = "Personal AI API Key (${keysDraft.aiProvider.label})"
+                            )
                         }
-                        OutlinedTextField(
+                        PasteableKeyField(
                             value = keysDraft.weatherApiKey,
                             onValueChange = { keysDraft = keysDraft.copy(weatherApiKey = it) },
-                            label = { Text("WeatherAPI Key (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = "WeatherAPI Personal Key (optional)"
                         )
-                        OutlinedTextField(
+                        PasteableKeyField(
                             value = keysDraft.accuWeatherKey,
                             onValueChange = { keysDraft = keysDraft.copy(accuWeatherKey = it) },
-                            label = { Text("AccuWeather Key (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = "AccuWeather Personal Key (optional)"
                         )
-                        OutlinedTextField(
+                        PasteableKeyField(
                             value = keysDraft.tomorrowIoKey,
                             onValueChange = { keysDraft = keysDraft.copy(tomorrowIoKey = it) },
-                            label = { Text("Tomorrow.io Key (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Tomorrow.io Personal Key (optional)"
                         )
-                        OutlinedTextField(
+                        PasteableKeyField(
                             value = keysDraft.weatherbitKey,
                             onValueChange = { keysDraft = keysDraft.copy(weatherbitKey = it) },
-                            label = { Text("Weatherbit Key (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Weatherbit Personal Key (optional)"
                         )
-                        OutlinedTextField(
+                        PasteableKeyField(
                             value = keysDraft.googleWeatherKey,
                             onValueChange = { keysDraft = keysDraft.copy(googleWeatherKey = it) },
-                            label = { Text("Google Maps Weather API Key (optional)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Google Weather API Key (optional)"
                         )
                         OutlinedTextField(
                             value = keysDraft.bmdCustomFeedUrl,
@@ -362,16 +502,56 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Button(
-                            onClick = { onUpdatePersonalKeys(keysDraft) },
-                            modifier = Modifier.fillMaxWidth()
+                            onClick = {
+                                onUpdatePersonalKeys(keysDraft)
+                                keysSavedFeedback = true
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_save_keys")
                         ) {
-                            Text("Save Optional Keys")
+                            Text(if (keysSavedFeedback) "Saved Optional Keys ✓" else "Save Optional Keys")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenApiManager,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_open_api_manager")
+                        ) {
+                            Text(if (isBn) "সব প্রোভাইডার ও এপিআই ম্যানেজার খুলুন" else "Open Full 11-Domain API & Provider Manager")
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PasteableKeyField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String
+) {
+    val clipboard = LocalClipboardManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        trailingIcon = {
+            Row {
+                IconButton(onClick = {
+                    val clip = clipboard.getText()?.text?.trim().orEmpty()
+                    if (clip.isNotBlank()) onValueChange(clip)
+                }) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste API key from clipboard")
+                }
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { onValueChange("") }) {
+                        Icon(Icons.Default.Clear, contentDescription = "Clear key")
+                    }
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

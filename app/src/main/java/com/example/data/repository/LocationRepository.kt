@@ -8,7 +8,11 @@ import android.location.LocationManager
 import com.example.data.local.SavedLocationEntity
 import com.example.data.local.SearchHistoryEntity
 import com.example.data.local.SkyPulseDao
+import com.example.data.remote.NetworkClient
 import com.example.data.remote.OpenMeteoProvider
+import com.example.data.remote.isConfiguredApiKey
+import com.example.domain.model.GeocodingProvider
+import com.example.domain.model.PersonalApiKeys
 import com.example.domain.model.SavedLocation
 import com.example.domain.model.SearchLocationResult
 import com.google.android.gms.location.LocationServices
@@ -19,13 +23,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.Locale
 import kotlin.coroutines.resume
 
 class LocationRepository(
     private val context: Context,
     private val dao: SkyPulseDao,
-    private val openMeteo: OpenMeteoProvider
+    private val openMeteo: OpenMeteoProvider,
+    private val networkClient: NetworkClient? = null
 ) {
     val savedLocationsFlow: Flow<List<SavedLocation>> =
         dao.observeSavedLocations().map { list -> list.map { it.toDomain() } }
@@ -90,7 +98,7 @@ class LocationRepository(
         }
     }
 
-    suspend fun searchCities(query: String): List<SearchLocationResult> {
+    suspend fun searchCities(query: String, keys: PersonalApiKeys = PersonalApiKeys()): List<SearchLocationResult> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
 
@@ -114,12 +122,167 @@ class LocationRepository(
             }
         }
 
+        val customProviderResults = searchWithConfiguredProvider(q, keys)
+        if (customProviderResults.isNotEmpty()) return customProviderResults
+
         val remote = openMeteo.searchCities(q).getOrNull()
         if (!remote.isNullOrEmpty()) return remote
 
         // Offline reference city fallback if network unavailable
         return offlineFallbackCities.filter {
             it.name.contains(q, ignoreCase = true) || it.country.contains(q, ignoreCase = true)
+        }
+    }
+
+    private suspend fun searchWithConfiguredProvider(
+        q: String,
+        keys: PersonalApiKeys
+    ): List<SearchLocationResult> {
+        val client = networkClient ?: return emptyList()
+        val enc = URLEncoder.encode(q, "UTF-8")
+        val key = keys.geocodingApiKey.trim()
+        return when (keys.geocodingProvider) {
+            GeocodingProvider.OPEN_METEO -> emptyList()
+            GeocodingProvider.NOMINATIM_OSM -> {
+                val url = "https://nominatim.openstreetmap.org/search?q=$enc&format=json&addressdetails=1&limit=8"
+                val body = client.getString(url).getOrNull() ?: return emptyList()
+                runCatching {
+                    val arr = JSONArray(body)
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val addr = obj.optJSONObject("address")
+                            val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+                            val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+                            val name = obj.optString("name").ifBlank {
+                                obj.optString("display_name").substringBefore(",")
+                            }
+                            add(
+                                SearchLocationResult(
+                                    name = name,
+                                    region = addr?.optString("state").orEmpty(),
+                                    country = addr?.optString("country").orEmpty(),
+                                    countryCode = addr?.optString("country_code").orEmpty().uppercase(Locale.US),
+                                    latitude = lat,
+                                    longitude = lon,
+                                    timezoneId = "UTC"
+                                )
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            GeocodingProvider.GOOGLE -> {
+                if (!key.isConfiguredApiKey()) return emptyList()
+                val url = "https://maps.googleapis.com/maps/api/geocode/json?address=$enc&key=$key"
+                val body = client.getString(url).getOrNull() ?: return emptyList()
+                runCatching {
+                    val arr = JSONObject(body).optJSONArray("results") ?: return emptyList()
+                    buildList {
+                        for (i in 0 until minOf(arr.length(), 6)) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val loc = obj.optJSONObject("geometry")?.optJSONObject("location") ?: continue
+                            val lat = loc.optDouble("lat")
+                            val lon = loc.optDouble("lng")
+                            val formatted = obj.optString("formatted_address", q)
+                            add(
+                                SearchLocationResult(
+                                    name = formatted.substringBefore(","),
+                                    region = formatted.substringAfter(",", "").trim(),
+                                    country = "",
+                                    countryCode = "",
+                                    latitude = lat,
+                                    longitude = lon,
+                                    timezoneId = "UTC"
+                                )
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            GeocodingProvider.MAPBOX -> {
+                if (!key.isConfiguredApiKey()) return emptyList()
+                val url = "https://api.mapbox.com/geocoding/v5/mapbox.places/$enc.json?access_token=$key&limit=6"
+                val body = client.getString(url).getOrNull() ?: return emptyList()
+                runCatching {
+                    val arr = JSONObject(body).optJSONArray("features") ?: return emptyList()
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val center = obj.optJSONArray("center") ?: continue
+                            if (center.length() < 2) continue
+                            add(
+                                SearchLocationResult(
+                                    name = obj.optString("text", q),
+                                    region = obj.optString("place_name", ""),
+                                    country = "",
+                                    countryCode = "",
+                                    latitude = center.optDouble(1),
+                                    longitude = center.optDouble(0),
+                                    timezoneId = "UTC"
+                                )
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            GeocodingProvider.HERE -> {
+                if (!key.isConfiguredApiKey()) return emptyList()
+                val url = "https://geocode.search.hereapi.com/v1/geocode?q=$enc&apiKey=$key&limit=6"
+                val body = client.getString(url).getOrNull() ?: return emptyList()
+                runCatching {
+                    val arr = JSONObject(body).optJSONArray("items") ?: return emptyList()
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val pos = obj.optJSONObject("position") ?: continue
+                            val addr = obj.optJSONObject("address")
+                            add(
+                                SearchLocationResult(
+                                    name = addr?.optString("city")?.ifBlank { obj.optString("title", q) } ?: q,
+                                    region = addr?.optString("state").orEmpty(),
+                                    country = addr?.optString("countryName").orEmpty(),
+                                    countryCode = addr?.optString("countryCode").orEmpty().take(2),
+                                    latitude = pos.optDouble("lat"),
+                                    longitude = pos.optDouble("lng"),
+                                    timezoneId = "UTC"
+                                )
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            GeocodingProvider.YANDEX -> {
+                if (!key.isConfiguredApiKey()) return emptyList()
+                val url = "https://geocode-maps.yandex.ru/1.x/?apikey=$key&geocode=$enc&format=json&results=6"
+                val body = client.getString(url).getOrNull() ?: return emptyList()
+                runCatching {
+                    val members = JSONObject(body)
+                        .optJSONObject("response")
+                        ?.optJSONObject("GeoObjectCollection")
+                        ?.optJSONArray("featureMember") ?: return emptyList()
+                    buildList {
+                        for (i in 0 until members.length()) {
+                            val geo = members.optJSONObject(i)?.optJSONObject("GeoObject") ?: continue
+                            val posParts = geo.optJSONObject("Point")?.optString("pos", "")?.split(" ") ?: continue
+                            if (posParts.size < 2) continue
+                            val lon = posParts[0].toDoubleOrNull() ?: continue
+                            val lat = posParts[1].toDoubleOrNull() ?: continue
+                            add(
+                                SearchLocationResult(
+                                    name = geo.optString("name", q),
+                                    region = geo.optString("description", ""),
+                                    country = "",
+                                    countryCode = "",
+                                    latitude = lat,
+                                    longitude = lon,
+                                    timezoneId = "UTC"
+                                )
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
         }
     }
 

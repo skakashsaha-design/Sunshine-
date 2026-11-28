@@ -122,6 +122,27 @@ data class TripPlanEntity(
     }
 }
 
+@Entity(tableName = "custom_rss_feeds")
+data class CustomRssFeedEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val url: String,
+    val category: String,
+    val createdEpochMs: Long
+) {
+    fun toDomain() = NewsFeedSource(id = id, title = title, url = url, category = category, isCustom = true)
+}
+
+@Entity(tableName = "astronomy_reminders")
+data class AstronomyReminderEntity(
+    @PrimaryKey val eventId: String,
+    val eventTitle: String,
+    val eventEpochMs: Long,
+    val enabled: Boolean
+) {
+    fun toDomain() = AstronomyReminderState(eventId, eventTitle, eventEpochMs, enabled)
+}
+
 @Dao
 interface SkyPulseDao {
     @Query("SELECT * FROM saved_locations ORDER BY sortOrder ASC")
@@ -171,6 +192,24 @@ interface SkyPulseDao {
 
     @Query("DELETE FROM trip_plans WHERE id = :id")
     suspend fun deleteTripPlan(id: String)
+
+    @Query("SELECT * FROM custom_rss_feeds ORDER BY createdEpochMs DESC")
+    fun observeCustomRssFeeds(): Flow<List<CustomRssFeedEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCustomRssFeed(entity: CustomRssFeedEntity)
+
+    @Query("DELETE FROM custom_rss_feeds WHERE id = :id")
+    suspend fun deleteCustomRssFeed(id: String)
+
+    @Query("SELECT * FROM astronomy_reminders")
+    fun observeAstronomyReminders(): Flow<List<AstronomyReminderEntity>>
+
+    @Query("SELECT * FROM astronomy_reminders WHERE enabled = 1")
+    suspend fun getEnabledAstronomyRemindersOnce(): List<AstronomyReminderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAstronomyReminder(entity: AstronomyReminderEntity)
 }
 
 @Database(
@@ -179,9 +218,11 @@ interface SkyPulseDao {
         CachedPayloadEntity::class,
         SearchHistoryEntity::class,
         NotificationLogEntity::class,
-        TripPlanEntity::class
+        TripPlanEntity::class,
+        CustomRssFeedEntity::class,
+        AstronomyReminderEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class SkyPulseDatabase : RoomDatabase() {

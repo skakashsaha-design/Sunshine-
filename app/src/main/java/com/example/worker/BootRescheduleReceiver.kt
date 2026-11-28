@@ -17,6 +17,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 WeatherSyncWorker.schedule(context)
+                AstronomyReminderWorker.schedule(context)
                 val app = context.applicationContext as? SkyPulseApp
                 val ns = app?.container?.preferencesManager?.preferencesFlow?.first()?.notificationSettings
                 if (ns != null) {

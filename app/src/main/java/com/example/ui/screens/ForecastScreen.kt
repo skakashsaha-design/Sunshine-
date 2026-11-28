@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.calc.GeoUtils
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.UiState
 import com.example.ui.components.*
@@ -54,6 +55,8 @@ fun ForecastScreen(
             is UiState.Success -> {
                 val bundle = weatherState.data
                 val aqiData = (aqiState as? UiState.Success)?.data
+                val strings = LocalAppStrings.current
+                val isBn = prefs.language == AppLanguage.BENGALI
 
                 LazyColumn(
                     modifier = Modifier
@@ -64,7 +67,7 @@ fun ForecastScreen(
                 ) {
                     item {
                         Text(
-                            text = "${bundle.location.name} Forecast",
+                            text = if (isBn) "${bundle.location.name} · ${strings.navForecast}" else "${bundle.location.name} Forecast",
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -78,7 +81,7 @@ fun ForecastScreen(
                                 shape = SegmentedButtonDefaults.itemShape(0, 2),
                                 modifier = Modifier.testTag("forecast_tab_hourly")
                             ) {
-                                Text("Hourly (${bundle.hourly.size}h)")
+                                Text("${strings.hourlyTabLabel} (${bundle.hourly.size}h)")
                             }
                             SegmentedButton(
                                 selected = tabIndex == 1,
@@ -86,7 +89,7 @@ fun ForecastScreen(
                                 shape = SegmentedButtonDefaults.itemShape(1, 2),
                                 modifier = Modifier.testTag("forecast_tab_daily")
                             ) {
-                                Text("Daily (${bundle.daily.size}d)")
+                                Text("${strings.dailyTabLabel} (${bundle.daily.size}d)")
                             }
                         }
                     }
@@ -159,7 +162,7 @@ fun ForecastScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1.2f)) {
                                         Text(
-                                            text = hour.isoTime.substringAfter("T", hour.isoTime).take(5),
+                                            text = GeoUtils.formatTimeString(hour.isoTime.substringAfter("T", hour.isoTime).take(5), prefs.timeFormat),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -169,7 +172,7 @@ fun ForecastScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    AnimatedWeatherIcon(hour.condition, hour.isDay, AnimationLevel.OFF, 34.dp)
+                                    AnimatedWeatherIcon(hour.condition, hour.isDay, AnimationLevel.OFF, 34.dp, iconPack = prefs.iconPack)
                                     Column(modifier = Modifier.weight(1.3f).padding(horizontal = 8.dp)) {
                                         Text(hour.conditionLabel, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                                         Text(
@@ -206,7 +209,7 @@ fun ForecastScreen(
                                         Text(day.isoDate, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(day.conditionLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    AnimatedWeatherIcon(day.condition, true, AnimationLevel.OFF, 36.dp)
+                                    AnimatedWeatherIcon(day.condition, true, AnimationLevel.OFF, 36.dp, iconPack = prefs.iconPack)
                                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1.1f)) {
                                         Text(
                                             text = "${GeoUtils.formatTemperature(day.tempMaxC, prefs.temperatureUnit, false)} / ${GeoUtils.formatTemperature(day.tempMinC, prefs.temperatureUnit, false)}",
@@ -214,7 +217,7 @@ fun ForecastScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "Rain ${day.rainProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${day.rainAmountMm?.let { "${String.format(Locale.US, "%.1f", it)} mm" } ?: ""}",
+                                            text = "Rain ${day.rainProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${GeoUtils.formatPrecipitation(day.rainAmountMm, prefs.precipitationUnit)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = SkyCyan
                                         )
@@ -240,13 +243,13 @@ fun ForecastScreen(
                     Text("Temperature: ${GeoUtils.formatTemperature(h.temperatureC, prefs.temperatureUnit)}")
                     Text("Feels Like: ${GeoUtils.formatTemperature(h.feelsLikeC, prefs.temperatureUnit)}")
                     Text("Rain Probability: ${h.precipitationProbabilityPercent?.let { "$it%" } ?: "N/A"}")
-                    Text("Precipitation: ${h.precipitationMm?.let { "$it mm" } ?: "N/A"}")
+                    Text("Precipitation: ${GeoUtils.formatPrecipitation(h.precipitationMm, prefs.precipitationUnit)}")
                     Text("Wind: ${GeoUtils.formatWind(h.windSpeedKmh, prefs.windUnit)} (${GeoUtils.compassDirection(h.windDirectionDeg)})")
                     Text("Gusts: ${GeoUtils.formatWind(h.windGustKmh, prefs.windUnit)}")
                     Text("Humidity: ${h.humidityPercent?.let { "$it%" } ?: "N/A"} · Dew Point: ${GeoUtils.formatTemperature(h.dewPointC, prefs.temperatureUnit)}")
                     Text("Pressure: ${GeoUtils.formatPressure(h.pressureHpa, prefs.pressureUnit)}")
                     Text("Cloud Cover: ${h.cloudCoverPercent?.let { "$it%" } ?: "N/A"} · UV: ${h.uvIndex?.toString() ?: "N/A"}")
-                    Text("Visibility: ${h.visibilityKm?.let { "${String.format(Locale.US, "%.1f", it)} km" } ?: "N/A"}")
+                    Text("Visibility: ${GeoUtils.formatVisibility(h.visibilityKm, prefs.visibilityUnit)}")
                 }
             },
             confirmButton = {
@@ -265,7 +268,7 @@ fun ForecastScreen(
                     OriginBadge(d.origin)
                     Text("Condition: ${d.conditionLabel}")
                     Text("High / Low / Avg: ${GeoUtils.formatTemperature(d.tempMaxC, prefs.temperatureUnit)} / ${GeoUtils.formatTemperature(d.tempMinC, prefs.temperatureUnit)} / ${GeoUtils.formatTemperature(d.tempAvgC, prefs.temperatureUnit)}")
-                    Text("Rain Prob & Sum: ${d.rainProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${d.rainAmountMm?.let { "$it mm" } ?: "N/A"}")
+                    Text("Rain Prob & Sum: ${d.rainProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${GeoUtils.formatPrecipitation(d.rainAmountMm, prefs.precipitationUnit)}")
                     Text("Snow Prob & Sum: ${d.snowProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${d.snowAmountCm?.let { "$it cm" } ?: "N/A"}")
                     Text("Max Wind / Gusts: ${GeoUtils.formatWind(d.windMaxKmh, prefs.windUnit)} / ${GeoUtils.formatWind(d.windGustMaxKmh, prefs.windUnit)}")
                     Text("UV Max: ${d.uvIndexMax?.toString() ?: "N/A"} · Humidity Avg: ${d.humidityAvgPercent?.let { "$it%" } ?: "N/A"}")

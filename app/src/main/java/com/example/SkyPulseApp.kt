@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import com.example.di.AppContainer
+import com.example.worker.AstronomyReminderWorker
 import com.example.worker.MorningBriefingWorker
 import com.example.worker.WeatherSyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ class SkyPulseApp : Application() {
         container = AppContainer(this)
         container.notificationHelper.ensureChannels()
         runCatching { WeatherSyncWorker.schedule(this) }
+        runCatching { AstronomyReminderWorker.schedule(this) }
         appScope.launch {
             runCatching {
                 val ns = container.preferencesManager.preferencesFlow.first().notificationSettings

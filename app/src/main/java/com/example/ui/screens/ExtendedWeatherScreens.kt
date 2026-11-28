@@ -457,83 +457,374 @@ fun SpaceWeatherScreen(
 @Composable
 fun EmergencyNumbersScreen(
     activeCountryCode: String?,
+    activeLocation: SavedLocation? = null,
+    prefs: UserPreferences = UserPreferences(),
+    onSaveEmergencyProfile: (EmergencyProfile) -> Unit = {},
+    onOpenDisasterTips: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val strings = com.example.domain.i18n.LocalAppStrings.current
     val countries = remember { EmergencyNumbersDataset.countries() }
     var selectedCode by remember(activeCountryCode) {
         mutableStateOf(
             activeCountryCode?.uppercase()?.takeIf { c -> countries.any { it.first == c } } ?: "BD"
         )
     }
-    val entries = remember(selectedCode) { EmergencyNumbersDataset.forCountry(selectedCode) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+
+    var profileDraft by remember(prefs.emergencyProfile) { mutableStateOf(prefs.emergencyProfile) }
+    var editingIce by remember { mutableStateOf(false) }
+    var addingContact by remember { mutableStateOf(false) }
+    var newContactName by remember { mutableStateOf("") }
+    var newContactRelation by remember { mutableStateOf("") }
+    var newContactNumber by remember { mutableStateOf("") }
+
+    val entries = remember(searchQuery, selectedCode, selectedCategory) {
+        EmergencyNumbersDataset.search(
+            query = searchQuery,
+            countryCode = if (searchQuery.isBlank()) selectedCode else null,
+            category = selectedCategory
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Emergency & Useful Numbers") },
+                title = { Text(strings.emergencyNumbersTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onOpenDisasterTips,
+                        modifier = Modifier.testTag("emergency_open_tips")
+                    ) {
+                        Icon(Icons.Default.HealthAndSafety, contentDescription = strings.disasterTipsTitle)
                     }
                 }
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            item {
-                Text(
-                    "Select Country (flag & regional directory)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(countries) { (code, name) ->
-                        FilterChip(
-                            selected = selectedCode == code,
-                            onClick = { selectedCode = code },
-                            label = { Text("${GeoUtils.countryCodeToFlagEmoji(code)} $name") },
-                            modifier = Modifier.testTag("emergency_country_$code")
-                        )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 720.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Personal ICE Medical Card & GPS SOS Share
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("emergency_ice_card")
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.MedicalInformation, contentDescription = null)
+                                    Text(strings.emergencyIceCardTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(onClick = { editingIce = !editingIce }) {
+                                    Text(if (editingIce) "Close" else "Edit ICE")
+                                }
+                            }
+
+                            if (editingIce) {
+                                OutlinedTextField(
+                                    value = profileDraft.fullName,
+                                    onValueChange = { profileDraft = profileDraft.copy(fullName = it) },
+                                    label = { Text("Full Name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = profileDraft.bloodGroup,
+                                    onValueChange = { profileDraft = profileDraft.copy(bloodGroup = it) },
+                                    label = { Text("Blood Group (e.g. O+, A-)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = profileDraft.medicalNotes,
+                                    onValueChange = { profileDraft = profileDraft.copy(medicalNotes = it) },
+                                    label = { Text("Allergies / Medical Conditions") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = profileDraft.nearestShelter,
+                                    onValueChange = { profileDraft = profileDraft.copy(nearestShelter = it) },
+                                    label = { Text("Nearest Cyclone Shelter / Meeting Point") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        onSaveEmergencyProfile(profileDraft)
+                                        editingIce = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Text("Save ICE Profile")
+                                }
+                            } else {
+                                val prof = prefs.emergencyProfile
+                                Text(
+                                    text = buildString {
+                                        append("Name: ").append(prof.fullName.ifBlank { "Tap 'Edit ICE' to set" })
+                                        append(" · Blood: ").append(prof.bloodGroup.ifBlank { "--" })
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (prof.medicalNotes.isNotBlank()) {
+                                    Text("Medical Notes: ${prof.medicalNotes}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (prof.nearestShelter.isNotBlank()) {
+                                    Text("Safe Shelter / Rally Point: ${prof.nearestShelter}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val loc = activeLocation
+                                    val prof = prefs.emergencyProfile
+                                    val sosBody = buildString {
+                                        append("EMERGENCY SOS")
+                                        if (prof.fullName.isNotBlank()) append(" from ${prof.fullName}")
+                                        append("\n")
+                                        if (loc != null) {
+                                            append("Location: ${loc.name} (${GeoUtils.formatCoordinates(loc.latitude, loc.longitude, prefs.coordinateFormat)})\n")
+                                            append("Map: https://maps.google.com/?q=${String.format(Locale.US, "%.5f,%.5f", loc.latitude, loc.longitude)}\n")
+                                        }
+                                        if (prof.bloodGroup.isNotBlank()) append("Blood Group: ${prof.bloodGroup}\n")
+                                        if (prof.medicalNotes.isNotBlank()) append("Medical: ${prof.medicalNotes}\n")
+                                        if (prof.nearestShelter.isNotBlank()) append("Shelter/Point: ${prof.nearestShelter}\n")
+                                    }
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "EMERGENCY SOS LOCATION")
+                                        putExtra(Intent.EXTRA_TEXT, sosBody)
+                                    }
+                                    runCatching { context.startActivity(Intent.createChooser(shareIntent, strings.shareSosLocation)) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("emergency_share_gps_sos")
+                            ) {
+                                Icon(Icons.Default.ShareLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.shareSosLocation)
+                            }
+                        }
                     }
                 }
-            }
 
-            items(entries) { e ->
-                val flag = GeoUtils.countryCodeToFlagEmoji(e.countryCode)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                // Personal Emergency Contacts Section
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth().testTag("emergency_personal_contacts")
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("$flag ${e.service}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("${e.organization} · ${e.category}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Source: ${e.source} · Verified ${e.verifiedDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Button(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${e.number}"))
-                                runCatching { context.startActivity(intent) }
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Personal Emergency Contacts (${prefs.emergencyProfile.customContacts.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                TextButton(
+                                    onClick = { addingContact = !addingContact },
+                                    modifier = Modifier.testTag("emergency_add_contact_btn")
+                                ) {
+                                    Text(if (addingContact) "Cancel" else "+ Add")
+                                }
                             }
+                            if (addingContact) {
+                                OutlinedTextField(
+                                    value = newContactName,
+                                    onValueChange = { newContactName = it },
+                                    label = { Text("Contact Name (e.g. Family, Doctor)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = newContactRelation,
+                                    onValueChange = { newContactRelation = it },
+                                    label = { Text("Relation / Role (optional)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = newContactNumber,
+                                    onValueChange = { newContactNumber = it },
+                                    label = { Text("Phone Number") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        if (newContactName.isNotBlank() && newContactNumber.isNotBlank()) {
+                                            val updated = prefs.emergencyProfile.customContacts + PersonalEmergencyContact(
+                                                id = "c_${System.currentTimeMillis()}",
+                                                name = newContactName.trim(),
+                                                relationOrType = newContactRelation.trim().ifBlank { "Personal" },
+                                                number = newContactNumber.trim()
+                                            )
+                                            onSaveEmergencyProfile(prefs.emergencyProfile.copy(customContacts = updated))
+                                            newContactName = ""
+                                            newContactRelation = ""
+                                            newContactNumber = ""
+                                            addingContact = false
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                ) {
+                                    Text(strings.addPersonalNumber)
+                                }
+                            }
+                            prefs.emergencyProfile.customContacts.forEach { c ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(c.name, fontWeight = FontWeight.Bold)
+                                        Text("${c.relationOrType} · ${c.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(onClick = {
+                                        val updated = prefs.emergencyProfile.customContacts.filterNot { it.id == c.id }
+                                        onSaveEmergencyProfile(prefs.emergencyProfile.copy(customContacts = updated))
+                                    }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove contact")
+                                    }
+                                    Button(onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${c.number}"))) }
+                                    }) {
+                                        Icon(Icons.Default.Call, contentDescription = "Call ${c.number}", modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Dial")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Search All Countries & Numbers
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text(strings.emergencySearchHint) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("emergency_search_input")
+                    )
+                }
+
+                // Category Filter Chips
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(EmergencyNumbersDataset.categories) { cat ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(cat) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (searchQuery.isBlank()) {
+                    item {
+                        Text(
+                            "Select Country (${countries.size} countries · ${EmergencyNumbersDataset.allEntries.size} verified lines)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(countries) { (code, name) ->
+                                FilterChip(
+                                    selected = selectedCode == code,
+                                    onClick = { selectedCode = code },
+                                    label = { Text("${GeoUtils.countryCodeToFlagEmoji(code)} $name") },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("emergency_country_$code")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (entries.isEmpty()) {
+                    item {
+                        Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "No emergency numbers matched your search/category filter.",
+                                modifier = Modifier.padding(16.dp),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+
+                items(entries) { e ->
+                    val flag = GeoUtils.countryCodeToFlagEmoji(e.countryCode)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Default.Call, contentDescription = "Call ${e.number}", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(e.number, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("$flag ${e.service}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("${e.countryName} · ${e.organization} · ${e.category}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Source: ${e.source} · Verified ${e.verifiedDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Button(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${e.number}"))
+                                    runCatching { context.startActivity(intent) }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Default.Call, contentDescription = "Call ${e.number}", modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(e.number, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -541,3 +832,4 @@ fun EmergencyNumbersScreen(
         }
     }
 }
+

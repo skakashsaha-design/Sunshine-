@@ -29,6 +29,7 @@ import java.util.Locale
 fun AqiScreen(
     aqiState: UiState<AirQualityData>,
     cityName: String,
+    aqiScale: com.example.domain.model.AqiScalePreference = com.example.domain.model.AqiScalePreference.US_EPA,
     onRefresh: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -73,6 +74,7 @@ fun AqiScreen(
                 is UiState.Success -> {
                     val data = aqiState.data
                     val color = aqiColor(data.usAqi ?: 50)
+                    val isEu = aqiScale == com.example.domain.model.AqiScalePreference.EU_EAQI
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -88,10 +90,19 @@ fun AqiScreen(
                             ) {
                                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("US AQI: ${data.usAqi ?: "N/A"}", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = color)
+                                        Text(
+                                            text = if (isEu) "EU AQI: ${data.europeanAqi ?: "N/A"}" else "US AQI: ${data.usAqi ?: "N/A"}",
+                                            style = MaterialTheme.typography.displayMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = color
+                                        )
                                         OriginBadge(data.origin)
                                     }
-                                    Text("${data.category.label} · European AQI: ${data.europeanAqi ?: "N/A"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (isEu) "${data.category.label} · US EPA AQI: ${data.usAqi ?: "N/A"}" else "${data.category.label} · European AQI: ${data.europeanAqi ?: "N/A"}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                     Text(data.healthGuidance, style = MaterialTheme.typography.bodyMedium)
                                     Text("Source: ${data.sourceLabel} (Model / Satellite Estimate)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }

@@ -71,7 +71,12 @@ data class CurrentWeather(
     val soilTempC: Double?,
     val surfaceTempC: Double?,
     val capeJoulesKg: Double?,
-    val origin: DataOrigin = DataOrigin.OBSERVED
+    val origin: DataOrigin = DataOrigin.OBSERVED,
+    val surfacePressureHpa: Double? = null,
+    val vaporPressureDeficitKpa: Double? = null,
+    val evapotranspirationMm: Double? = null,
+    val showersMm: Double? = null,
+    val snowDepthCm: Double? = null
 )
 
 enum class PressureTrend {
@@ -104,7 +109,9 @@ data class HourlyForecast(
     val visibilityKm: Double?,
     val uvIndex: Double?,
     val aqiUs: Int? = null,
-    val origin: DataOrigin = DataOrigin.FORECAST
+    val origin: DataOrigin = DataOrigin.FORECAST,
+    val capeJoulesKg: Double? = null,
+    val snowDepthCm: Double? = null
 )
 
 data class DailyForecast(
@@ -264,6 +271,24 @@ data class SavedTripPlan(
     val createdEpochMs: Long
 )
 
+data class LocalStationObservation(
+    val stationIcao: String,
+    val stationName: String,
+    val distanceKm: Double,
+    val observationTimeIso: String,
+    val rawMetar: String,
+    val tempC: Double? = null,
+    val dewpointC: Double? = null,
+    val windSpeedKmh: Double? = null,
+    val windGustKmh: Double? = null,
+    val windDirDeg: Int? = null,
+    val visibilityKm: Double? = null,
+    val pressureHpa: Double? = null,
+    val weatherText: String = "Clear / Routine",
+    val flightCategory: String? = null,
+    val source: String = "NOAA Aviation Weather METAR"
+)
+
 data class WeatherBundle(
     val location: SavedLocation,
     val activeProvider: ProviderId,
@@ -280,5 +305,26 @@ data class WeatherBundle(
     val dailyAdvisorLines: List<String>,
     val providerHealthList: List<ProviderHealth>,
     val comparisons: List<ProviderComparisonEntry>,
-    val todayAiAnalysis: TodayAiAnalysis? = null
+    val todayAiAnalysis: TodayAiAnalysis? = null,
+    val isCombinedEnsemble: Boolean = false,
+    val combinedSourcesSummary: String? = null,
+    val localObservation: LocalStationObservation? = null,
+    val nearbyObservations: List<LocalStationObservation> = emptyList()
+)
+
+data class LifestyleSafetyIndex(
+    val id: String,
+    val title: String,
+    val ratingLabel: String,
+    val score: Int, // 0..100 (higher = safer/better except risk indicators where summary clarifies)
+    val isRiskHigh: Boolean,
+    val detail: String,
+    val actionTip: String
+)
+
+data class LifestyleSafetyReport(
+    val locationName: String,
+    val overallReadinessLabel: String,
+    val hydrationLitersRecommended: Double,
+    val items: List<LifestyleSafetyIndex>
 )

@@ -1,8 +1,7 @@
 package com.example.domain.calc
 
-import com.example.domain.model.PressureUnit
-import com.example.domain.model.TemperatureUnit
-import com.example.domain.model.WindUnit
+import com.example.domain.model.*
+import java.util.Locale
 import kotlin.math.*
 
 object GeoUtils {
@@ -61,6 +60,7 @@ object GeoUtils {
         TemperatureUnit.CELSIUS -> celsius
         TemperatureUnit.FAHRENHEIT -> celsius * 9.0 / 5.0 + 32.0
         TemperatureUnit.KELVIN -> celsius + 273.15
+        TemperatureUnit.REAUMUR -> celsius * 0.8
     }
 
     fun formatTemperature(celsius: Double?, unit: TemperatureUnit, withUnit: Boolean = true): String {
@@ -93,22 +93,31 @@ object GeoUtils {
         WindUnit.MS -> kmh / 3.6
         WindUnit.MPH -> kmh * 0.621371
         WindUnit.KTS -> kmh * 0.539957
+        WindUnit.BEAUFORT -> beaufortScale(kmh).first.toDouble()
     }
 
     fun formatWind(kmh: Double?, unit: WindUnit): String {
         if (kmh == null) return "N/A"
+        if (unit == WindUnit.BEAUFORT) {
+            val (bft, label) = beaufortScale(kmh)
+            return "$bft Bft ($label)"
+        }
         val v = convertWind(kmh, unit)
         return if (unit == WindUnit.MS) {
-            String.format(java.util.Locale.US, "%.1f %s", v, unit.symbol)
+            String.format(Locale.US, "%.1f %s", v, unit.symbol)
         } else {
             "${v.roundToInt()} ${unit.symbol}"
         }
     }
 
     fun convertPressure(hpa: Double, unit: PressureUnit): Double = when (unit) {
-        PressureUnit.HPA -> hpa
+        PressureUnit.HPA, PressureUnit.MBAR -> hpa
         PressureUnit.INHG -> hpa * 0.02953
         PressureUnit.MMHG -> hpa * 0.750062
+        PressureUnit.KPA -> hpa * 0.1
+        PressureUnit.PSI -> hpa * 0.0145038
+        PressureUnit.BAR -> hpa * 0.001
+        PressureUnit.ATM -> hpa * 0.000986923
     }
 
     fun formatPressure(hpa: Double?, unit: PressureUnit): String {
@@ -116,8 +125,79 @@ object GeoUtils {
         val v = convertPressure(hpa, unit)
         return when (unit) {
             PressureUnit.HPA -> "${v.roundToInt()} hPa"
-            PressureUnit.INHG -> String.format(java.util.Locale.US, "%.2f inHg", v)
+            PressureUnit.MBAR -> "${v.roundToInt()} mbar"
+            PressureUnit.INHG -> String.format(Locale.US, "%.2f inHg", v)
             PressureUnit.MMHG -> "${v.roundToInt()} mmHg"
+            PressureUnit.KPA -> String.format(Locale.US, "%.1f kPa", v)
+            PressureUnit.PSI -> String.format(Locale.US, "%.2f psi", v)
+            PressureUnit.BAR -> String.format(Locale.US, "%.3f bar", v)
+            PressureUnit.ATM -> String.format(Locale.US, "%.3f atm", v)
         }
+    }
+
+    fun convertPrecipitation(mm: Double, unit: PrecipitationUnit): Double = when (unit) {
+        PrecipitationUnit.MM -> mm
+        PrecipitationUnit.CM -> mm * 0.1
+        PrecipitationUnit.INCH -> mm * 0.0393701
+    }
+
+    fun formatPrecipitation(mm: Double?, unit: PrecipitationUnit = PrecipitationUnit.MM): String {
+        if (mm == null) return "N/A"
+        val v = convertPrecipitation(mm, unit)
+        return when (unit) {
+            PrecipitationUnit.MM -> String.format(Locale.US, "%.1f mm", v)
+            PrecipitationUnit.CM -> String.format(Locale.US, "%.2f cm", v)
+            PrecipitationUnit.INCH -> String.format(Locale.US, "%.2f in", v)
+        }
+    }
+
+    fun convertVisibility(km: Double, unit: VisibilityUnit): Double = when (unit) {
+        VisibilityUnit.KM -> km
+        VisibilityUnit.MI -> km * 0.621371
+        VisibilityUnit.METERS -> km * 1000.0
+        VisibilityUnit.NMI -> km * 0.539957
+    }
+
+    fun formatVisibility(km: Double?, unit: VisibilityUnit = VisibilityUnit.KM): String {
+        if (km == null) return "N/A"
+        val v = convertVisibility(km, unit)
+        return when (unit) {
+            VisibilityUnit.KM -> String.format(Locale.US, "%.1f km", v)
+            VisibilityUnit.MI -> String.format(Locale.US, "%.1f mi", v)
+            VisibilityUnit.METERS -> "${v.roundToInt()} m"
+            VisibilityUnit.NMI -> String.format(Locale.US, "%.1f nmi", v)
+        }
+    }
+
+    fun formatTimeString(hhmm: String?, format: TimeFormatPreference): String {
+        if (hhmm.isNullOrBlank()) return "N/A"
+        if (format == TimeFormatPreference.HOUR_24) return hhmm
+        val parts = hhmm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return hhmm
+        val m = parts.getOrNull(1)?.take(2)?.toIntOrNull() ?: return hhmm
+        val amPm = if (h >= 12) "PM" else "AM"
+        val h12 = when {
+            h == 0 -> 12
+            h > 12 -> h - 12
+            else -> h
+        }
+        return String.format(Locale.US, "%d:%02d %s", h12, m, amPm)
+    }
+
+    fun formatCoordinates(lat: Double, lon: Double, format: CoordinateFormat): String {
+        if (format == CoordinateFormat.DECIMAL) {
+            return String.format(Locale.US, "%.4f°, %.4f°", lat, lon)
+        }
+        return "${toDms(lat, "N", "S")}, ${toDms(lon, "E", "W")}"
+    }
+
+    private fun toDms(coord: Double, posHemi: String, negHemi: String): String {
+        val hemi = if (coord >= 0) posHemi else negHemi
+        val absVal = abs(coord)
+        val deg = absVal.toInt()
+        val minFloat = (absVal - deg) * 60.0
+        val min = minFloat.toInt()
+        val sec = ((minFloat - min) * 60.0).roundToInt()
+        return "$deg°$min'$sec\"$hemi"
     }
 }

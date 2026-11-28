@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,14 +36,16 @@ fun DisasterCenterScreen(
     alertsState: UiState<AlertsAndDisastersBundle>,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
-    onShowOnMap: (Double, Double) -> Unit
+    onShowOnMap: (Double, Double) -> Unit,
+    onOpenDisasterTips: () -> Unit = {}
 ) {
     LaunchedEffect(Unit) {
         if (alertsState is UiState.Idle) onRefresh()
     }
 
+    var selectedScope by remember { mutableIntStateOf(0) } // 0 = All, 1 = Local (<= 500 km), 2 = Global
     var selectedFilter by remember { mutableStateOf<DisasterCategory?>(null) }
-    var minQuakeMag by remember { mutableFloatStateOf(2.5f) }
+    var minQuakeMag by remember { mutableFloatStateOf(1.5f) }
 
     Scaffold(
         topBar = {
@@ -54,6 +57,12 @@ fun DisasterCenterScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onOpenDisasterTips,
+                        modifier = Modifier.testTag("disaster_open_tips")
+                    ) {
+                        Icon(Icons.Default.HealthAndSafety, contentDescription = "Disaster Survival Tips & SOS")
+                    }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
@@ -80,13 +89,20 @@ fun DisasterCenterScreen(
                 }
                 is UiState.Success -> {
                     val data = alertsState.data
+                    val localCount = data.disasters.count { (it.distanceKm ?: Double.MAX_VALUE) <= 500.0 }
+                    val globalCount = data.disasters.count { (it.distanceKm ?: Double.MAX_VALUE) > 500.0 }
                     val filtered = data.disasters.filter { ev ->
+                        val scopeMatch = when (selectedScope) {
+                            1 -> (ev.distanceKm ?: Double.MAX_VALUE) <= 500.0
+                            2 -> (ev.distanceKm ?: Double.MAX_VALUE) > 500.0
+                            else -> true
+                        }
                         val catMatch = selectedFilter == null || ev.category == selectedFilter
                         val magMatch = if (ev.category == DisasterCategory.EARTHQUAKE) {
                             val mag = ev.magnitudeOrIntensity?.removePrefix("M")?.toFloatOrNull() ?: 0f
                             mag >= minQuakeMag
                         } else true
-                        catMatch && magMatch
+                        scopeMatch && catMatch && magMatch
                     }
 
                     LazyColumn(
@@ -143,6 +159,38 @@ fun DisasterCenterScreen(
                             }
                         }
 
+                        // Local (<= 500 km) vs Global Scope Chips
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedScope == 0,
+                                        onClick = { selectedScope = 0 },
+                                        label = { Text("All Zones (${data.disasters.size})") },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("disaster_scope_all")
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = selectedScope == 1,
+                                        onClick = { selectedScope = 1 },
+                                        label = { Text("Local <=500 km ($localCount)") },
+                                        leadingIcon = { Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("disaster_scope_local")
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = selectedScope == 2,
+                                        onClick = { selectedScope = 2 },
+                                        label = { Text("Global ($globalCount)") },
+                                        leadingIcon = { Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("disaster_scope_global")
+                                    )
+                                }
+                            }
+                        }
+
                         // Category Filter Chips
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,7 +198,7 @@ fun DisasterCenterScreen(
                                     FilterChip(
                                         selected = selectedFilter == null,
                                         onClick = { selectedFilter = null },
-                                        label = { Text("All (${data.disasters.size})") }
+                                        label = { Text("All Types (${data.disasters.size})") }
                                     )
                                 }
                                 items(DisasterCategory.entries) { cat ->
@@ -177,7 +225,27 @@ fun DisasterCenterScreen(
                                     Slider(
                                         value = minQuakeMag,
                                         onValueChange = { minQuakeMag = it },
-                                        valueRange = 2.5f..7.0f
+                                        valueRange = 1.5f..7.0f
+                                    )
+                                }
+                            }
+                        }
+
+                        if (filtered.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    tonalElevation = 1.dp,
+                                    modifier = Modifier.fillMaxWidth().testTag("disaster_empty_state")
+                                ) {
+                                    Text(
+                                        text = if (selectedScope == 1) {
+                                            "No active local disasters reported within 500 km of your active location."
+                                        } else {
+                                            "No disasters match the current category and magnitude filters."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(16.dp)
                                     )
                                 }
                             }

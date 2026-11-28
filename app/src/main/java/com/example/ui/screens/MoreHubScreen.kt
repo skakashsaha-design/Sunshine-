@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.AmbientSoundType
 import com.example.domain.model.UserPreferences
 import com.example.wallpaper.SkyPulseWallpaperService
@@ -41,17 +42,25 @@ fun MoreHubScreen(
     onOpenAviation: () -> Unit,
     onOpenSpaceWeather: () -> Unit,
     onOpenDisasters: () -> Unit,
+    onOpenDisasterTips: () -> Unit = {},
+    onOpenLifestyleHealth: () -> Unit = {},
     onOpenEmergencyNumbers: () -> Unit,
     onOpenLocations: () -> Unit,
     onOpenProviders: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenAiChat: () -> Unit,
+    onOpenNewsRss: () -> Unit,
+    onOpenApiManager: () -> Unit,
+    onOpenGarden: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     onToggleSound: (AmbientSoundType) -> Unit,
     onSendTestNotification: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -64,12 +73,12 @@ fun MoreHubScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Weather Intelligence",
+                        text = strings.weatherIntelligenceTitle,
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Meteorology, Planners, Models, Aviation, Marine & Emergency Center",
+                        text = "Meteorology, Safety Radar, Survival Guides, Aviation, Marine & Emergency",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -77,21 +86,36 @@ fun MoreHubScreen(
             }
 
             item { HubCategoryLabel("Planning & Forecasting") }
+            item { MoreHubRow("Commute, Migraine & Health Radar", "Road hazard, barometric migraine, wet-bulb & laundry/stargazing scores", Icons.Default.DirectionsCar, onOpenLifestyleHealth, "more_lifestyle_health") }
             item { MoreHubRow("Trip & Event Host Planner", "Evaluate specific days to host events or travel safely", Icons.Default.EventAvailable, onOpenTripPlanner, "more_trip_planner") }
+            item { MoreHubRow("AI Weather & Safety Chatbot", "Ask AI about weather, outfits, hydration & food guidance", Icons.Default.SmartToy, onOpenAiChat, "more_ai_chat") }
+            item { MoreHubRow("Weather News & RSS Feed", "14-language Google News weather & disaster updates with Voice TTS", Icons.Default.RssFeed, onOpenNewsRss, "more_news_rss") }
             item { MoreHubRow("Model Comparison & Confidence", "Compare ECMWF, GFS, ICON, JMA, GEM & ensemble spread", Icons.Default.Insights, onOpenModels, "more_models") }
+            item { MoreHubRow(strings.gardenTitle, strings.gardenSubtitle, Icons.Default.Spa, onOpenGarden, "more_garden") }
+            item { MoreHubRow(strings.calendarTitle, strings.calendarSubtitle, Icons.Default.DateRange, onOpenCalendar, "more_calendar") }
             item { MoreHubRow(stringResource(R.string.title_aqi), "US/EU AQI, pollutants & best outdoor hours", Icons.Default.Air, onOpenAqi, "more_aqi") }
-            item { MoreHubRow(stringResource(R.string.title_astronomy), "Sun path, golden/blue hour, lunar phase & twilight", Icons.Default.NightsStay, onOpenAstronomy, "more_astronomy") }
+            item { MoreHubRow(strings.starMapTitle, "Sun path, moon phase, stars, planets & meteor showers", Icons.Default.NightsStay, onOpenAstronomy, "more_astronomy") }
 
-            item { HubCategoryLabel("Specialized & Official Systems") }
+            item { HubCategoryLabel("Emergency & Official Systems") }
+            item { MoreHubRow("Disaster & Emergency Tips (All 16 Disasters)", "Before/During/After survival guides, 72h Go-Bag & Offline SOS Whistle", Icons.Default.HealthAndSafety, onOpenDisasterTips, "more_disaster_tips") }
+            item { MoreHubRow("Emergency & Local Numbers", "34 countries, 95+ verified numbers, ICE card & GPS SOS share", Icons.Default.LocalHospital, onOpenEmergencyNumbers, "more_emergency") }
+            item { MoreHubRow(stringResource(R.string.title_disasters), "Earthquakes, tsunamis, GloFAS floods, wildfires & volcanoes", Icons.Default.Public, onOpenDisasters, "more_disasters") }
             item { MoreHubRow("Marine & Tide Status", "Waves, swell height/period, SST & tide station status", Icons.Default.Waves, onOpenMarine, "more_marine") }
             item { MoreHubRow("Aviation Weather (METAR/TAF)", "Search global airports by IATA/ICAO (DAC, VGHS, DEL, HND)", Icons.Default.FlightTakeoff, onOpenAviation, "more_aviation") }
             item { MoreHubRow("Space Weather (NOAA SWPC)", "Planetary Kp index, geomagnetic storm & aurora status", Icons.Default.Flare, onOpenSpaceWeather, "more_space_weather") }
-            item { MoreHubRow(stringResource(R.string.title_disasters), "Earthquakes, tsunamis, GloFAS floods, wildfires & volcanoes", Icons.Default.Public, onOpenDisasters, "more_disasters") }
-            item { MoreHubRow("Emergency & Useful Numbers", "Verified national emergency lines worldwide with country flags", Icons.Default.LocalHospital, onOpenEmergencyNumbers, "more_emergency") }
 
             item { HubCategoryLabel("Places, Data & App Controls") }
+            item {
+                MoreHubRow(
+                    title = "All API & Provider Input Manager",
+                    subtitle = "Weather, maps, layers, disaster, alerts, astronomy, AI, wallpaper, sound & news",
+                    icon = Icons.Default.Tune,
+                    onClick = onOpenApiManager,
+                    tag = "more_api_manager"
+                )
+            }
             item { MoreHubRow(stringResource(R.string.title_locations), "Global city search, GPS & saved places", Icons.Default.EditLocationAlt, onOpenLocations, "more_locations") }
-            item { MoreHubRow("Data Sources & Provider Health", "Live 7-provider comparison + 22-source registry status", Icons.AutoMirrored.Filled.CompareArrows, onOpenProviders, "more_providers") }
+            item { MoreHubRow("Data Sources & Provider Health", "Live 7-provider comparison + source registry & ping", Icons.AutoMirrored.Filled.CompareArrows, onOpenProviders, "more_providers") }
             item { MoreHubRow("Permission Manager", "Location, notification & network permissions control", Icons.Default.Security, onOpenPermissions, "more_permissions") }
 
             // Quick Ambient Sound Studio Card
@@ -110,13 +134,16 @@ fun MoreHubScreen(
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(
-                                listOf(
-                                    AmbientSoundType.RAIN,
-                                    AmbientSoundType.THUNDER,
-                                    AmbientSoundType.WIND,
-                                    AmbientSoundType.WINTER,
-                                    AmbientSoundType.CALM
-                                )
+                                buildList {
+                                    add(AmbientSoundType.RAIN)
+                                    add(AmbientSoundType.THUNDER)
+                                    add(AmbientSoundType.WIND)
+                                    add(AmbientSoundType.WINTER)
+                                    add(AmbientSoundType.CALM)
+                                    if (prefs.personalKeys.customAudioStreamUrl.isNotBlank()) {
+                                        add(AmbientSoundType.CUSTOM_STREAM)
+                                    }
+                                }
                             ) { sound ->
                                 FilterChip(
                                     selected = isSoundPlaying && activeSound == sound,

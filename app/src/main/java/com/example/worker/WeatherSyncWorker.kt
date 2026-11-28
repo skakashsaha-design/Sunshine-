@@ -27,7 +27,8 @@ class WeatherSyncWorker(
             val alertsBundle = container.disasterAlertRepository.loadAlertsAndDisasters(
                 activeLoc,
                 weather,
-                prefs.personalKeys.bmdCustomFeedUrl
+                prefs.personalKeys.bmdCustomFeedUrl,
+                prefs.personalKeys
             )
 
             if (weather != null) {
@@ -46,6 +47,10 @@ class WeatherSyncWorker(
                     alerts = alertsBundle.alerts,
                     unit = prefs.temperatureUnit
                 )
+            }
+            if (prefs.notificationSettings.enabled && prefs.notificationSettings.astronomyRemindersEnabled) {
+                val reminders = container.weatherRepository.getEnabledAstronomyRemindersOnce()
+                AstronomyReminderWorker.checkAndDispatchReminders(reminders, container.notificationHelper)
             }
             Result.success()
         } catch (_: Exception) {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.*
@@ -14,9 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.ui.components.SkyPulseLogo
 
@@ -84,12 +88,58 @@ fun AboutScreen(onBack: () -> Unit) {
                                 Icon(Icons.Default.Public, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Text("Authoritative Data Sources", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
-                            Text("• Weather & Hydrological Floods: Open-Meteo, MET Norway Locationforecast 2.0, WeatherAPI, AccuWeather, Tomorrow.io, Weatherbit, Google Maps Platform Weather API")
+                            Text("• Weather & Extended Telemetry: Open-Meteo (VPD, ET0, CAPE, Surface Pressure), MET Norway Locationforecast 2.0, WeatherAPI, AccuWeather, Tomorrow.io, Weatherbit, Google Weather")
+                            Text("• Local Ground Station Observations: NOAA Aviation Weather Center Live METAR (ICAO/Surface)")
                             Text("• Air Quality: Open-Meteo CAMS Global Atmospheric Model")
-                            Text("• Precipitation Radar: RainViewer Weather Maps")
-                            Text("• Seismic & Global Disasters: USGS Earthquake Hazards, NASA EONET v3, UN/EC GDACS, NOAA/NWS Alerts")
-                            Text("• Bangladesh Companion: BMD Threshold Engine & Authorized Feed Adapter (bmd.gov.bd)")
-                            Text("• Map Base Tiles: OpenStreetMap, CartoDB, Esri World Imagery, OpenTopoMap")
+                            Text("• Precipitation Radar & IR: RainViewer Weather Maps")
+                            Text("• Local & Global Disasters: USGS Earthquakes (Global M2.5+ & Local <=500 km M1.5+), NASA EONET v3, UN/EC GDACS, NOAA NWS, NASA FIRMS, ReliefWeb")
+                            Text("• News & RSS: Google News Localized & Disaster RSS, ReliefWeb, GDACS, USGS, Custom RSS/Atom Feeds")
+                            Text("• Bangladesh Companion: BMD Threshold Engine & BWOT Convective Watch (bmd.gov.bd)")
+                            Text("• Map Base Tiles: Google Maps Compose SDK, OpenStreetMap, CartoDB, Esri World Imagery, OpenTopoMap")
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        tonalElevation = 2.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("about_source_code_card")
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Source Code & Open Architecture", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = "Native Kotlin + Jetpack Compose Material 3 project exportable as source ZIP or GitHub repository with GitHub Actions CI/CD APK & Release workflows.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "App ID: ${BuildConfig.APPLICATION_ID} · Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "app/src/main/java/com/example/\n" +
+                                        "├── data/local/       Room v3 DB, DataStore, ProviderRegistry\n" +
+                                        "├── data/remote/      OpenMeteo, MET, METAR, Radar, USGS, RSS\n" +
+                                        "├── data/repository/  Ensemble Blending, Local Obs, Disasters\n" +
+                                        "├── domain/calc/      Meteorology, Astronomy, AQI, GeoUtils\n" +
+                                        "├── notification/     Storm/Snow/Rain Warnings & Icon Resolver\n" +
+                                        "├── ui/screens/       10-Domain API Manager, Maps, News, Chat\n" +
+                                        "└── worker/widget/    WorkManager Sync & Glance M3 Widgets",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
                     }
                 }

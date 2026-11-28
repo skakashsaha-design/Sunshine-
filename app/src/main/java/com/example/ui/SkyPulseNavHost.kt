@@ -19,6 +19,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.domain.i18n.AppStrings
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.WeatherCondition
 import com.example.ui.components.DynamicWeatherBackground
 import com.example.ui.components.SplashOverlay
@@ -35,6 +37,8 @@ object Routes {
     const val AQI = "aqi"
     const val ASTRONOMY = "astronomy"
     const val DISASTERS = "disasters"
+    const val DISASTER_TIPS = "disaster_tips"
+    const val LIFESTYLE_HEALTH = "lifestyle_health"
     const val LOCATIONS = "locations"
     const val PROVIDERS = "providers"
     const val SETTINGS = "settings"
@@ -46,26 +50,32 @@ object Routes {
     const val SPACE_WEATHER = "space_weather"
     const val EMERGENCY_NUMBERS = "emergency_numbers"
     const val PERMISSIONS = "permissions"
+    const val AI_CHAT = "ai_chat"
+    const val NEWS_RSS = "news_rss"
+    const val API_MANAGER = "api_manager"
+    const val GARDEN_ASSISTANT = "garden_assistant"
+    const val CALENDAR_EVENTS = "calendar_events"
 }
 
 private data class TopTab(
     val route: String,
-    val labelRes: Int,
+    val labelSelector: (AppStrings) -> String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String
 )
 
 private val topTabs = listOf(
-    TopTab(Routes.HOME, R.string.nav_home, Icons.Filled.WbSunny, Icons.Outlined.WbSunny, "nav_home"),
-    TopTab(Routes.FORECAST, R.string.nav_forecast, Icons.Filled.CalendarToday, Icons.Outlined.CalendarToday, "nav_forecast"),
-    TopTab(Routes.MAP, R.string.nav_map, Icons.Filled.Map, Icons.Outlined.Map, "nav_map"),
-    TopTab(Routes.ALERTS, R.string.nav_alerts, Icons.Filled.Warning, Icons.Outlined.WarningAmber, "nav_alerts"),
-    TopTab(Routes.MORE, R.string.nav_more, Icons.Filled.Apps, Icons.Outlined.Apps, "nav_more")
+    TopTab(Routes.HOME, { it.navHome }, Icons.Filled.WbSunny, Icons.Outlined.WbSunny, "nav_home"),
+    TopTab(Routes.FORECAST, { it.navForecast }, Icons.Filled.CalendarToday, Icons.Outlined.CalendarToday, "nav_forecast"),
+    TopTab(Routes.MAP, { it.navMap }, Icons.Filled.Map, Icons.Outlined.Map, "nav_map"),
+    TopTab(Routes.ALERTS, { it.navAlerts }, Icons.Filled.Warning, Icons.Outlined.WarningAmber, "nav_alerts"),
+    TopTab(Routes.MORE, { it.navMore }, Icons.Filled.Apps, Icons.Outlined.Apps, "nav_more")
 )
 
 @Composable
 fun SkyPulseRoot(viewModel: MainViewModel) {
+    val strings = LocalAppStrings.current
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val runtimePerf by viewModel.runtimePerformance.collectAsStateWithLifecycle()
     val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
@@ -74,6 +84,11 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
     val alertsState by viewModel.alertsState.collectAsStateWithLifecycle()
     val radarTimeline by viewModel.radarTimeline.collectAsStateWithLifecycle()
     val comparisonState by viewModel.comparisonState.collectAsStateWithLifecycle()
+    val pingResultsState by viewModel.pingResultsState.collectAsStateWithLifecycle()
+    val newsArticles by viewModel.newsState.collectAsStateWithLifecycle()
+    val customRssFeeds by viewModel.customRssFeeds.collectAsStateWithLifecycle()
+    val isLoadingNews by viewModel.isLoadingNews.collectAsStateWithLifecycle()
+    val astronomyReminders by viewModel.astronomyReminders.collectAsStateWithLifecycle()
     val modelComparisonState by viewModel.modelComparisonState.collectAsStateWithLifecycle()
     val marineState by viewModel.marineState.collectAsStateWithLifecycle()
     val aviationState by viewModel.aviationState.collectAsStateWithLifecycle()
@@ -91,6 +106,11 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
     val pointPreview by viewModel.pointWeatherPreview.collectAsStateWithLifecycle()
     val isSoundPlaying by viewModel.isSoundPlaying.collectAsStateWithLifecycle()
     val activeSound by viewModel.activeSound.collectAsStateWithLifecycle()
+    val soundStatusMessage by viewModel.soundStatusMessage.collectAsStateWithLifecycle()
+    val isSosWhistlePlaying by viewModel.isSosWhistlePlaying.collectAsStateWithLifecycle()
+    val lifestyleSafetyReport by viewModel.lifestyleSafetyReport.collectAsStateWithLifecycle()
+    val gardenAdvice by viewModel.gardenAdvice.collectAsStateWithLifecycle()
+    val astronomyExploreEpochMs by viewModel.astronomyExploreEpochMs.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -129,11 +149,12 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                             Spacer(Modifier.height(12.dp))
                             topTabs.forEach { tab ->
                                 val selected = currentRoute == tab.route
+                                val labelText = tab.labelSelector(strings)
                                 NavigationRailItem(
                                     selected = selected,
                                     onClick = { navigateTopTab(tab.route) },
-                                    icon = { Icon(if (selected) tab.selectedIcon else tab.unselectedIcon, contentDescription = stringResource(tab.labelRes)) },
-                                    label = { Text(stringResource(tab.labelRes)) },
+                                    icon = { Icon(if (selected) tab.selectedIcon else tab.unselectedIcon, contentDescription = labelText) },
+                                    label = { Text(labelText) },
                                     modifier = Modifier.testTag(tab.testTag)
                                 )
                             }
@@ -150,18 +171,19 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                 NavigationBar {
                                     topTabs.forEach { tab ->
                                         val selected = currentRoute == tab.route
+                                        val labelText = tab.labelSelector(strings)
                                         NavigationBarItem(
                                             selected = selected,
                                             onClick = { navigateTopTab(tab.route) },
                                             icon = {
                                                 Icon(
                                                     if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                    contentDescription = stringResource(tab.labelRes)
+                                                    contentDescription = labelText
                                                 )
                                             },
                                             label = {
                                                 Text(
-                                                    text = stringResource(tab.labelRes),
+                                                    text = labelText,
                                                     maxLines = 1
                                                 )
                                             },
@@ -203,7 +225,12 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                         viewModel.selectAlert(alert)
                                         navController.navigate(Routes.ALERT_DETAIL)
                                     },
-                                    onOpenTripPlanner = { navController.navigate(Routes.TRIP_PLANNER) }
+                                    onOpenTripPlanner = { navController.navigate(Routes.TRIP_PLANNER) },
+                                    onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) },
+                                    onOpenEmergencyNumbers = { navController.navigate(Routes.EMERGENCY_NUMBERS) },
+                                    onOpenLifestyleHealth = { navController.navigate(Routes.LIFESTYLE_HEALTH) },
+                                    onOpenGarden = { navController.navigate(Routes.GARDEN_ASSISTANT) },
+                                    onOpenCalendar = { navController.navigate(Routes.CALENDAR_EVENTS) }
                                 )
                             }
 
@@ -227,25 +254,31 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     alertsState = alertsState,
                                     radarTimeline = radarTimeline,
                                     pointWeatherPreview = pointPreview,
+                                    prefs = prefs,
                                     networkClient = viewModel.container.networkClient,
                                     onLoadRadar = { viewModel.loadRadarTimeline() },
                                     onLoadDisasters = { viewModel.loadAlertsAndDisasters() },
                                     onInspectPoint = { lat, lon -> viewModel.inspectMapPoint(lat, lon) },
                                     onSavePoint = { lat, lon -> viewModel.saveMapPointAsLocation(lat, lon) },
                                     onOpenLocations = { navController.navigate(Routes.LOCATIONS) },
-                                    lowRamMode = runtimePerf.isLowRamActive
+                                    lowRamMode = runtimePerf.isLowRamActive,
+                                    aqiState = aqiState,
+                                    onUpdateMapDefaults = { base, layer, op -> viewModel.updateMapDefaults(base, layer, op) }
                                 )
                             }
 
                             composable(Routes.ALERTS) {
                                 AlertsScreen(
                                     alertsState = alertsState,
+                                    activeLocationName = activeLocation?.name,
                                     onRefresh = { viewModel.loadAlertsAndDisasters() },
                                     onSelectAlert = { alert ->
                                         viewModel.selectAlert(alert)
                                         navController.navigate(Routes.ALERT_DETAIL)
                                     },
-                                    onOpenDisasters = { navController.navigate(Routes.DISASTERS) }
+                                    onOpenDisasters = { navController.navigate(Routes.DISASTERS) },
+                                    onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) },
+                                    onOpenEmergencyNumbers = { navController.navigate(Routes.EMERGENCY_NUMBERS) }
                                 )
                             }
 
@@ -262,14 +295,79 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onOpenAviation = { navController.navigate(Routes.AVIATION) },
                                     onOpenSpaceWeather = { navController.navigate(Routes.SPACE_WEATHER) },
                                     onOpenDisasters = { navController.navigate(Routes.DISASTERS) },
+                                    onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) },
+                                    onOpenLifestyleHealth = { navController.navigate(Routes.LIFESTYLE_HEALTH) },
                                     onOpenEmergencyNumbers = { navController.navigate(Routes.EMERGENCY_NUMBERS) },
                                     onOpenLocations = { navController.navigate(Routes.LOCATIONS) },
                                     onOpenProviders = { navController.navigate(Routes.PROVIDERS) },
                                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                                    onOpenAiChat = { navController.navigate(Routes.AI_CHAT) },
+                                    onOpenNewsRss = { navController.navigate(Routes.NEWS_RSS) },
+                                    onOpenApiManager = { navController.navigate(Routes.API_MANAGER) },
+                                    onOpenGarden = { navController.navigate(Routes.GARDEN_ASSISTANT) },
+                                    onOpenCalendar = { navController.navigate(Routes.CALENDAR_EVENTS) },
                                     onToggleSound = { viewModel.toggleAmbientSound(it) },
                                     onSendTestNotification = { viewModel.sendQuickViewNotificationNow() }
+                                )
+                            }
+
+                            composable(Routes.API_MANAGER) {
+                                ApiProviderManagerScreen(
+                                    prefs = prefs,
+                                    customRssFeeds = customRssFeeds,
+                                    isSoundPlaying = isSoundPlaying,
+                                    activeSound = activeSound,
+                                    soundStatusMessage = soundStatusMessage,
+                                    onSavePersonalKeys = { viewModel.updatePersonalKeys(it) },
+                                    onUpdateCombineWeatherApis = { viewModel.updateCombineWeatherApis(it) },
+                                    onUpdateProvider = { auto, id -> viewModel.updateProvider(auto, id) },
+                                    onUpdateMapDefaults = { base, weatherLayer, opacity ->
+                                        viewModel.updateMapDefaults(base, weatherLayer, opacity)
+                                    },
+                                    onUpdateNotifications = { viewModel.updateNotificationSettings(it) },
+                                    onUpdateWallpaperConfig = { staticOnly, preset, showParticles, fps ->
+                                        viewModel.updateWallpaperConfig(staticOnly, preset, showParticles, fps)
+                                    },
+                                    onToggleSound = { viewModel.toggleAmbientSound(it) },
+                                    onUpdateAmbientVolume = { viewModel.setAmbientVolume(it) },
+                                    onUpdateAmbientTimer = { viewModel.setAmbientAutoStop(it) },
+                                    onAddCustomRssFeed = { title, url -> viewModel.addCustomRssFeed(title, url) },
+                                    onDeleteCustomRssFeed = { viewModel.deleteCustomRssFeed(it) },
+                                    onUpdateGardenReminders = { w, p -> viewModel.updateGardenReminders(w, p) },
+                                    onOpenAiChat = { navController.navigate(Routes.AI_CHAT) },
+                                    onOpenNewsRss = { navController.navigate(Routes.NEWS_RSS) },
+                                    onOpenProviderHealth = { navController.navigate(Routes.PROVIDERS) },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.AI_CHAT) {
+                                AiChatBotScreen(
+                                    weatherBundle = (weatherState as? UiState.Success)?.data,
+                                    aqiState = aqiState,
+                                    astronomy = astronomy,
+                                    prefs = prefs,
+                                    networkClient = viewModel.container.networkClient,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.NEWS_RSS) {
+                                NewsAndRssScreen(
+                                    currentLanguage = prefs.language,
+                                    articles = newsArticles,
+                                    customFeeds = customRssFeeds,
+                                    isLoading = isLoadingNews,
+                                    ttsSpeechRate = prefs.ttsSpeechRate,
+                                    ttsPitch = prefs.ttsPitch,
+                                    onSelectLanguage = { viewModel.updateLanguage(it) },
+                                    onRefresh = { viewModel.loadWeatherNews(forceRefresh = true) },
+                                    onAddCustomFeed = { title, url -> viewModel.addCustomRssFeed(title, url) },
+                                    onDeleteCustomFeed = { viewModel.deleteCustomRssFeed(it) },
+                                    onBack = { navController.popBackStack() },
+                                    activeLocationName = activeLocation?.name
                                 )
                             }
 
@@ -325,6 +423,10 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                             composable(Routes.EMERGENCY_NUMBERS) {
                                 EmergencyNumbersScreen(
                                     activeCountryCode = activeLocation?.countryCode,
+                                    activeLocation = activeLocation,
+                                    prefs = prefs,
+                                    onSaveEmergencyProfile = { viewModel.updateEmergencyProfile(it) },
+                                    onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) },
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -348,11 +450,14 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                 selectedAlert?.let { alert ->
                                     AlertDetailScreen(
                                         alert = alert,
+                                        prefs = prefs,
                                         onBack = { navController.popBackStack() },
                                         onShowOnMap = { lat, lon ->
                                             viewModel.focusMapOn(lat, lon)
                                             navigateTopTab(Routes.MAP)
-                                        }
+                                        },
+                                        onOpenEmergencyNumbers = { navController.navigate(Routes.EMERGENCY_NUMBERS) },
+                                        onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) }
                                     )
                                 }
                             }
@@ -361,6 +466,7 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                 AqiScreen(
                                     aqiState = aqiState,
                                     cityName = activeLocation?.name ?: "Location",
+                                    aqiScale = prefs.aqiScale,
                                     onRefresh = { viewModel.loadAqi(forceRefresh = true) },
                                     onBack = { navController.popBackStack() }
                                 )
@@ -370,8 +476,34 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                 AstronomyScreen(
                                     astronomy = astronomy,
                                     cityName = activeLocation?.name ?: "Location",
+                                    prefs = prefs,
                                     animationLevel = runtimePerf.effectiveAnimation,
+                                    reminders = astronomyReminders,
+                                    onToggleReminder = { ev, enabled -> viewModel.toggleAstronomyReminder(ev, enabled) },
+                                    onSendTestEventReminder = { ev -> viewModel.sendAstronomyTestNotification(ev) },
                                     onRefresh = { viewModel.refreshAstronomy() },
+                                    onBack = { navController.popBackStack() },
+                                    isCustomExploreTime = astronomyExploreEpochMs != null,
+                                    onShiftHours = { viewModel.shiftAstronomyHours(it) },
+                                    onResetToNow = { viewModel.setAstronomyExploreTime(null) }
+                                )
+                            }
+
+                            composable(Routes.GARDEN_ASSISTANT) {
+                                GardenAssistantScreen(
+                                    advice = gardenAdvice,
+                                    prefs = prefs,
+                                    onUpdateReminders = { w, p -> viewModel.updateGardenReminders(w, p) },
+                                    onSendTestReminder = { viewModel.sendGardenTestNotification() },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.CALENDAR_EVENTS) {
+                                BilingualCalendarScreen(
+                                    activeLocation = activeLocation,
+                                    prefs = prefs,
+                                    onUpdateCategories = { viewModel.updateEnabledCalendarCategories(it) },
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -384,7 +516,29 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onShowOnMap = { lat, lon ->
                                         viewModel.focusMapOn(lat, lon)
                                         navigateTopTab(Routes.MAP)
-                                    }
+                                    },
+                                    onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) }
+                                )
+                            }
+
+                            composable(Routes.DISASTER_TIPS) {
+                                DisasterTipsScreen(
+                                    alertsState = alertsState,
+                                    prefs = prefs,
+                                    isSosWhistlePlaying = isSosWhistlePlaying,
+                                    onToggleSosWhistle = { viewModel.toggleSosWhistle() },
+                                    onToggleGoBagItem = { id, checked -> viewModel.toggleGoBagItem(id, checked) },
+                                    onResetGoBag = { viewModel.resetGoBagChecklist() },
+                                    onOpenEmergencyNumbers = { navController.navigate(Routes.EMERGENCY_NUMBERS) },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.LIFESTYLE_HEALTH) {
+                                LifestyleHealthScreen(
+                                    report = lifestyleSafetyReport,
+                                    onOpenDisasterTips = { navController.navigate(Routes.DISASTER_TIPS) },
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
 
@@ -408,9 +562,13 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                             composable(Routes.PROVIDERS) {
                                 ProviderComparisonScreen(
                                     comparisonState = comparisonState,
+                                    pingResultsState = pingResultsState,
                                     cityName = activeLocation?.name ?: "Location",
                                     prefs = prefs,
                                     onRefresh = { viewModel.loadProviderComparison() },
+                                    onRunPingTest = { viewModel.runApiPingTest() },
+                                    onToggleCombineApis = { viewModel.updateCombineWeatherApis(it) },
+                                    onOpenApiManager = { navController.navigate(Routes.API_MANAGER) },
                                     onBack = { navController.popBackStack() }
                                 )
                             }
@@ -420,6 +578,8 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     prefs = prefs,
                                     runtimePerformance = runtimePerf,
                                     onUpdateLanguage = { viewModel.updateLanguage(it) },
+                                    onUpdateBilingualSafety = { viewModel.updateBilingualSafetyMode(it) },
+                                    onUpdateTtsConfig = { rate, pitch -> viewModel.updateTtsConfig(rate, pitch) },
                                     onUpdateTheme = { viewModel.updateTheme(it) },
                                     onUpdateFontStyle = { viewModel.updateFontStyle(it) },
                                     onUpdateBackgroundStyle = { viewModel.updateBackgroundStyle(it) },
@@ -428,6 +588,12 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onUpdateTempUnit = { viewModel.updateTempUnit(it) },
                                     onUpdateWindUnit = { viewModel.updateWindUnit(it) },
                                     onUpdatePressureUnit = { viewModel.updatePressureUnit(it) },
+                                    onUpdatePrecipitationUnit = { viewModel.updatePrecipitationUnit(it) },
+                                    onUpdateVisibilityUnit = { viewModel.updateVisibilityUnit(it) },
+                                    onUpdateTimeFormat = { viewModel.updateTimeFormat(it) },
+                                    onUpdateAqiScale = { viewModel.updateAqiScale(it) },
+                                    onUpdateCoordinateFormat = { viewModel.updateCoordinateFormat(it) },
+                                    onUpdateCombineWeatherApis = { viewModel.updateCombineWeatherApis(it) },
                                     onUpdateProvider = { auto, id -> viewModel.updateProvider(auto, id) },
                                     onUpdateNotifications = { viewModel.updateNotificationSettings(it) },
                                     onUpdateAmbientVolume = { viewModel.setAmbientVolume(it) },
@@ -435,6 +601,9 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onUpdateWallpaperStatic = { viewModel.updateWallpaperStaticFallback(it) },
                                     onUpdateIconPack = { viewModel.updateIconPack(it) },
                                     onUpdatePersonalKeys = { viewModel.updatePersonalKeys(it) },
+                                    onUpdateCalendarCategories = { viewModel.updateEnabledCalendarCategories(it) },
+                                    onUpdateGardenReminders = { w, p -> viewModel.updateGardenReminders(w, p) },
+                                    onOpenApiManager = { navController.navigate(Routes.API_MANAGER) },
                                     onSendTestNotification = { viewModel.sendQuickViewNotificationNow() },
                                     onSendMorningBriefing = { viewModel.sendMorningBriefingNow() },
                                     onBack = { navController.popBackStack() }

@@ -39,9 +39,8 @@ fun SkyPulseLogo(
         val cx = w / 2f
         val cy = h / 2f
 
-        // Deep cobalt sky badge circle
         drawCircle(
-            color = Color(0xFF0F294A),
+            color = Color(0xFF0A2140),
             radius = w * 0.48f,
             center = Offset(cx, cy)
         )
@@ -51,7 +50,6 @@ fun SkyPulseLogo(
             center = Offset(cx, cy),
             style = Stroke(width = w * 0.045f)
         )
-        // Radar sweep arc
         drawArc(
             color = Color(0xFF34D399),
             startAngle = -55f,
@@ -61,13 +59,12 @@ fun SkyPulseLogo(
             size = Size(w * 0.72f, h * 0.72f),
             style = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
         )
-        // Amber solar core + crisp white cloud
         drawCircle(
             color = Color(0xFFFBBF24),
             radius = w * 0.16f,
             center = Offset(cx + w * 0.11f, cy - h * 0.12f)
         )
-        drawCloud(cx - w * 0.04f, cy + h * 0.09f, w * 0.56f, Color.White)
+        drawStyledCloud(cx - w * 0.04f, cy + h * 0.09f, w * 0.56f, Color.White, IconPackPreset.MATERIAL_M3)
     }
 }
 
@@ -77,6 +74,7 @@ fun AnimatedWeatherIcon(
     isDay: Boolean,
     animationLevel: AnimationLevel = AnimationLevel.FULL,
     size: Dp = 64.dp,
+    iconPack: IconPackPreset = IconPackPreset.MATERIAL_M3,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "weather_icon")
@@ -94,6 +92,28 @@ fun AnimatedWeatherIcon(
         )
     }
 
+    val sunCoreColor = when (iconPack) {
+        IconPackPreset.NEON_GLOW -> Color(0xFFFFD60A)
+        IconPackPreset.MINIMAL_MONO -> Color(0xFFE2E8F0)
+        else -> Color(0xFFFBBF24)
+    }
+    val cloudMainColor = when (iconPack) {
+        IconPackPreset.NEON_GLOW -> Color(0xFFE0F2FE)
+        IconPackPreset.MINIMAL_MONO -> Color(0xFFCBD5E1)
+        IconPackPreset.CLASSIC_OUTLINE -> Color(0xFF93C5FD)
+        IconPackPreset.MATERIAL_M3 -> Color.White
+    }
+    val cloudStormColor = when (iconPack) {
+        IconPackPreset.NEON_GLOW -> Color(0xFFA855F7)
+        IconPackPreset.MINIMAL_MONO -> Color(0xFF94A3B8)
+        else -> Color(0xFF64748B)
+    }
+    val rainColor = when (iconPack) {
+        IconPackPreset.NEON_GLOW -> Color(0xFF22D3EE)
+        IconPackPreset.MINIMAL_MONO -> Color(0xFFE2E8F0)
+        else -> Color(0xFF60A5FA)
+    }
+
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -102,25 +122,25 @@ fun AnimatedWeatherIcon(
 
         when (condition) {
             WeatherCondition.CLEAR -> {
-                if (isDay) drawSun(cx, cy, w * 0.24f, pulse)
-                else drawMoonOrb(cx, cy, w * 0.25f)
+                if (isDay) drawStyledSun(cx, cy, w * 0.24f, pulse, sunCoreColor, iconPack)
+                else drawStyledMoonOrb(cx, cy, w * 0.25f, iconPack)
             }
             WeatherCondition.PARTLY_CLOUDY -> {
-                if (isDay) drawSun(cx + w * 0.14f, cy - h * 0.12f, w * 0.18f, pulse)
-                else drawMoonOrb(cx + w * 0.15f, cy - h * 0.12f, w * 0.17f)
-                drawCloud(cx - w * 0.05f, cy + h * 0.08f, w * 0.62f, Color.White)
+                if (isDay) drawStyledSun(cx + w * 0.14f, cy - h * 0.12f, w * 0.18f, pulse, sunCoreColor, iconPack)
+                else drawStyledMoonOrb(cx + w * 0.15f, cy - h * 0.12f, w * 0.17f, iconPack)
+                drawStyledCloud(cx - w * 0.05f, cy + h * 0.08f, w * 0.62f, cloudMainColor, iconPack)
             }
             WeatherCondition.CLOUDY -> {
-                drawCloud(cx + w * 0.08f, cy - h * 0.06f, w * 0.50f, Color(0xFFCBD5E1))
-                drawCloud(cx - w * 0.04f, cy + h * 0.08f, w * 0.66f, Color.White)
+                drawStyledCloud(cx + w * 0.08f, cy - h * 0.06f, w * 0.50f, cloudMainColor.copy(alpha = 0.72f), iconPack)
+                drawStyledCloud(cx - w * 0.04f, cy + h * 0.08f, w * 0.66f, cloudMainColor, iconPack)
             }
             WeatherCondition.FOG -> {
-                drawCloud(cx, cy - h * 0.08f, w * 0.58f, Color(0xFFE2E8F0))
+                drawStyledCloud(cx, cy - h * 0.08f, w * 0.58f, cloudMainColor.copy(alpha = 0.85f), iconPack)
                 val drift = sin(pulse * 6.283f) * w * 0.04f
                 for (row in 0..2) {
                     val y = cy + h * (0.14f + row * 0.10f)
                     drawLine(
-                        color = Color(0xFF94A3B8),
+                        color = if (iconPack == IconPackPreset.NEON_GLOW) Color(0xFF38BDF8) else Color(0xFF94A3B8),
                         start = Offset(w * 0.2f + drift, y),
                         end = Offset(w * 0.8f + drift, y),
                         strokeWidth = w * 0.055f,
@@ -129,17 +149,17 @@ fun AnimatedWeatherIcon(
                 }
             }
             WeatherCondition.DRIZZLE, WeatherCondition.RAIN -> {
-                drawCloud(cx, cy - h * 0.10f, w * 0.64f, Color(0xFFE2E8F0))
-                drawRainDrops(w, h, pulse, count = 3, heavy = false)
+                drawStyledCloud(cx, cy - h * 0.10f, w * 0.64f, cloudMainColor, iconPack)
+                drawRainDrops(w, h, pulse, count = 3, heavy = false, dropColor = rainColor)
             }
             WeatherCondition.HEAVY_RAIN -> {
-                drawCloud(cx, cy - h * 0.12f, w * 0.68f, Color(0xFF94A3B8))
-                drawRainDrops(w, h, pulse, count = 5, heavy = true)
+                drawStyledCloud(cx, cy - h * 0.12f, w * 0.68f, cloudStormColor, iconPack)
+                drawRainDrops(w, h, pulse, count = 5, heavy = true, dropColor = rainColor)
             }
             WeatherCondition.THUNDERSTORM -> {
-                drawCloud(cx, cy - h * 0.14f, w * 0.68f, Color(0xFF64748B))
-                drawRainDrops(w, h, pulse, count = 3, heavy = false)
-                val flashAlpha = if (pulse in 0.72f..0.85f) 1f else 0.75f
+                drawStyledCloud(cx, cy - h * 0.14f, w * 0.68f, cloudStormColor, iconPack)
+                drawRainDrops(w, h, pulse, count = 3, heavy = false, dropColor = rainColor)
+                val flashAlpha = if (pulse in 0.72f..0.85f) 1f else 0.78f
                 val bolt = Path().apply {
                     moveTo(cx + w * 0.02f, cy + h * 0.02f)
                     lineTo(cx - w * 0.09f, cy + h * 0.20f)
@@ -149,28 +169,46 @@ fun AnimatedWeatherIcon(
                     lineTo(cx + w * 0.03f, cy + h * 0.15f)
                     close()
                 }
-                drawPath(bolt, Color(0xFFFBBF24).copy(alpha = flashAlpha))
+                val boltColor = when (iconPack) {
+                    IconPackPreset.MINIMAL_MONO -> Color.White
+                    IconPackPreset.NEON_GLOW -> Color(0xFFFEF08A)
+                    else -> Color(0xFFFBBF24)
+                }
+                if (iconPack == IconPackPreset.CLASSIC_OUTLINE) {
+                    drawPath(bolt, boltColor.copy(alpha = flashAlpha), style = Stroke(width = w * 0.04f))
+                } else {
+                    drawPath(bolt, boltColor.copy(alpha = flashAlpha))
+                }
             }
             WeatherCondition.SNOW -> {
-                drawCloud(cx, cy - h * 0.12f, w * 0.64f, Color.White)
+                drawStyledCloud(cx, cy - h * 0.12f, w * 0.64f, cloudMainColor, iconPack)
                 for (i in 0..3) {
                     val x = w * (0.28f + i * 0.15f)
                     val y = cy + h * 0.10f + ((pulse + i * 0.25f) % 1f) * h * 0.25f
-                    drawCircle(Color(0xFFE0F2FE), radius = w * 0.04f, center = Offset(x, y))
+                    drawCircle(
+                        color = if (iconPack == IconPackPreset.NEON_GLOW) Color(0xFF67E8F9) else Color(0xFFE0F2FE),
+                        radius = w * 0.042f,
+                        center = Offset(x, y)
+                    )
                 }
             }
             WeatherCondition.SLEET -> {
-                drawCloud(cx, cy - h * 0.12f, w * 0.64f, Color(0xFFCBD5E1))
-                drawRainDrops(w, h, pulse, count = 2, heavy = false)
+                drawStyledCloud(cx, cy - h * 0.12f, w * 0.64f, cloudMainColor, iconPack)
+                drawRainDrops(w, h, pulse, count = 2, heavy = false, dropColor = rainColor)
                 val y = cy + h * 0.12f + (pulse * h * 0.24f)
                 drawCircle(Color.White, radius = w * 0.045f, center = Offset(cx + w * 0.12f, y))
             }
             WeatherCondition.WINDY -> {
                 val shift = sin(pulse * 6.283f) * w * 0.05f
+                val windClr = when (iconPack) {
+                    IconPackPreset.NEON_GLOW -> Color(0xFF2DD4BF)
+                    IconPackPreset.MINIMAL_MONO -> Color(0xFFE2E8F0)
+                    else -> Color(0xFF38BDF8)
+                }
                 for (row in 0..2) {
                     val y = cy - h * 0.12f + row * h * 0.14f
                     drawLine(
-                        color = Color(0xFF38BDF8),
+                        color = windClr,
                         start = Offset(w * 0.15f + shift, y),
                         end = Offset(w * (0.78f - row * 0.08f) + shift, y),
                         strokeWidth = w * 0.06f,
@@ -182,44 +220,99 @@ fun AnimatedWeatherIcon(
     }
 }
 
-private fun DrawScope.drawSun(cx: Float, cy: Float, r: Float, pulse: Float) {
-    drawCircle(color = Color(0x44FBBF24), radius = r * (1.35f + 0.12f * sin(pulse * 6.283f)), center = Offset(cx, cy))
-    drawCircle(color = Color(0xFFFBBF24), radius = r, center = Offset(cx, cy))
+private fun DrawScope.drawStyledSun(
+    cx: Float,
+    cy: Float,
+    r: Float,
+    pulse: Float,
+    coreColor: Color,
+    iconPack: IconPackPreset
+) {
+    if (iconPack == IconPackPreset.NEON_GLOW) {
+        drawCircle(color = Color(0x55F97316), radius = r * (1.55f + 0.14f * sin(pulse * 6.283f)), center = Offset(cx, cy))
+    } else if (iconPack == IconPackPreset.MATERIAL_M3) {
+        drawCircle(color = Color(0x44FBBF24), radius = r * (1.35f + 0.12f * sin(pulse * 6.283f)), center = Offset(cx, cy))
+    }
+
+    if (iconPack == IconPackPreset.CLASSIC_OUTLINE) {
+        drawCircle(color = coreColor, radius = r, center = Offset(cx, cy), style = Stroke(width = r * 0.22f))
+    } else {
+        drawCircle(color = coreColor, radius = r, center = Offset(cx, cy))
+    }
+
+    val rayColor = when (iconPack) {
+        IconPackPreset.MINIMAL_MONO -> Color(0xFFCBD5E1)
+        IconPackPreset.NEON_GLOW -> Color(0xFFFB923C)
+        else -> Color(0xFFF59E0B)
+    }
     for (i in 0 until 8) {
         val angle = (i * 45.0 + pulse * 45.0) * Math.PI / 180.0
         val start = Offset(cx + (r * 1.25f * cos(angle)).toFloat(), cy + (r * 1.25f * sin(angle)).toFloat())
         val end = Offset(cx + (r * 1.62f * cos(angle)).toFloat(), cy + (r * 1.62f * sin(angle)).toFloat())
-        drawLine(Color(0xFFF59E0B), start, end, strokeWidth = r * 0.18f, cap = StrokeCap.Round)
+        drawLine(rayColor, start, end, strokeWidth = r * 0.18f, cap = StrokeCap.Round)
     }
 }
 
-private fun DrawScope.drawMoonOrb(cx: Float, cy: Float, r: Float) {
-    drawCircle(color = Color(0x33E2E8F0), radius = r * 1.32f, center = Offset(cx, cy))
-    drawCircle(color = Color(0xFFE2E8F0), radius = r, center = Offset(cx, cy))
-    drawCircle(color = Color(0xFFCBD5E1), radius = r * 0.22f, center = Offset(cx - r * 0.3f, cy - r * 0.2f))
-    drawCircle(color = Color(0xFFCBD5E1), radius = r * 0.15f, center = Offset(cx + r * 0.25f, cy + r * 0.28f))
+private fun DrawScope.drawStyledMoonOrb(cx: Float, cy: Float, r: Float, iconPack: IconPackPreset) {
+    val halo = if (iconPack == IconPackPreset.NEON_GLOW) Color(0x4438BDF8) else Color(0x33E2E8F0)
+    val orbColor = if (iconPack == IconPackPreset.NEON_GLOW) Color(0xFFBAE6FD) else Color(0xFFE2E8F0)
+    if (iconPack != IconPackPreset.CLASSIC_OUTLINE) {
+        drawCircle(color = halo, radius = r * 1.35f, center = Offset(cx, cy))
+        drawCircle(color = orbColor, radius = r, center = Offset(cx, cy))
+        drawCircle(color = Color(0xFF94A3B8), radius = r * 0.22f, center = Offset(cx - r * 0.3f, cy - r * 0.2f))
+        drawCircle(color = Color(0xFF94A3B8), radius = r * 0.15f, center = Offset(cx + r * 0.25f, cy + r * 0.28f))
+    } else {
+        drawCircle(color = orbColor, radius = r, center = Offset(cx, cy), style = Stroke(width = r * 0.2f))
+    }
 }
 
-private fun DrawScope.drawCloud(cx: Float, cy: Float, width: Float, color: Color) {
+private fun DrawScope.drawStyledCloud(
+    cx: Float,
+    cy: Float,
+    width: Float,
+    color: Color,
+    iconPack: IconPackPreset
+) {
     val h = width * 0.42f
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(cx - width * 0.5f, cy - h * 0.2f),
-        size = Size(width, h * 0.72f),
-        cornerRadius = CornerRadius(h * 0.36f, h * 0.36f)
-    )
-    drawCircle(color, radius = width * 0.24f, center = Offset(cx - width * 0.12f, cy - h * 0.25f))
-    drawCircle(color, radius = width * 0.19f, center = Offset(cx + width * 0.18f, cy - h * 0.12f))
+    if (iconPack == IconPackPreset.NEON_GLOW) {
+        drawRoundRect(
+            color = Color(0x4438BDF8),
+            topLeft = Offset(cx - width * 0.54f, cy - h * 0.24f),
+            size = Size(width * 1.08f, h * 0.80f),
+            cornerRadius = CornerRadius(h * 0.4f, h * 0.4f)
+        )
+    }
+    if (iconPack == IconPackPreset.CLASSIC_OUTLINE) {
+        val stroke = Stroke(width = width * 0.08f)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(cx - width * 0.5f, cy - h * 0.2f),
+            size = Size(width, h * 0.72f),
+            cornerRadius = CornerRadius(h * 0.36f, h * 0.36f),
+            style = stroke
+        )
+        drawCircle(color, radius = width * 0.24f, center = Offset(cx - width * 0.12f, cy - h * 0.25f), style = stroke)
+        drawCircle(color, radius = width * 0.19f, center = Offset(cx + width * 0.18f, cy - h * 0.12f), style = stroke)
+    } else {
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(cx - width * 0.5f, cy - h * 0.2f),
+            size = Size(width, h * 0.72f),
+            cornerRadius = CornerRadius(h * 0.36f, h * 0.36f)
+        )
+        drawCircle(color, radius = width * 0.24f, center = Offset(cx - width * 0.12f, cy - h * 0.25f))
+        drawCircle(color, radius = width * 0.19f, center = Offset(cx + width * 0.18f, cy - h * 0.12f))
+    }
 }
 
-private fun DrawScope.drawRainDrops(w: Float, h: Float, pulse: Float, count: Int, heavy: Boolean) {
+private fun DrawScope.drawRainDrops(w: Float, h: Float, pulse: Float, count: Int, heavy: Boolean, dropColor: Color) {
     val step = w * 0.46f / count.coerceAtLeast(1)
     for (i in 0 until count) {
         val x = w * 0.28f + i * step
         val offset = ((pulse + i * 0.31f) % 1f) * h * 0.22f
         val y1 = h * 0.56f + offset
         drawLine(
-            color = if (heavy) Color(0xFF38BDF8) else Color(0xFF60A5FA),
+            color = dropColor,
             start = Offset(x, y1),
             end = Offset(x - w * 0.04f, y1 + h * 0.12f),
             strokeWidth = w * (if (heavy) 0.055f else 0.045f),

@@ -30,13 +30,15 @@ enum class MapBaseLayer(val label: String) {
     DARK("Dark"),
     TERRAIN("Terrain"),
     TOPOGRAPHIC("Topographic"),
-    HYBRID("Hybrid")
+    HYBRID("Hybrid"),
+    CUSTOM_TILE("Custom XYZ")
 }
 
 enum class MapWeatherLayer(val label: String, val unit: String) {
     NONE("None", ""),
     RADAR_RAIN("Rain Radar", "dBZ"),
     RADAR_SNOW("Snow Radar", "cm/h"),
+    SATELLITE_IR("Satellite IR Clouds", "IR"),
     TEMPERATURE("Temperature", "°C"),
     FEELS_LIKE("Feels Like", "°C"),
     RAIN("Rain", "mm"),
@@ -56,19 +58,24 @@ enum class MapWeatherLayer(val label: String, val unit: String) {
     DEW_POINT("Dew Point", "°C"),
     UV("UV Index", "UV"),
     LIGHTNING("Lightning Risk", "idx"),
-    STORM_CELLS("Storm Cells", "idx"),
-    CAPE("CAPE / Convective", "J/kg")
+    STORM_CELLS("Storm / Cyclone", "idx"),
+    CAPE("CAPE / Convective", "J/kg"),
+    AIR_QUALITY("Air Quality (AQI)", "AQI"),
+    DAY_NIGHT("Day / Night Terminator", "UTC"),
+    CUSTOM_OVERLAY("Custom Tile Overlay", "XYZ")
 }
 
 data class RadarFrame(
     val timestampEpochSec: Long,
     val path: String,
     val isNowcast: Boolean,
+    val isSatellite: Boolean = false,
     val tileUrlTemplate: String
 )
 
 data class RadarTimeline(
     val host: String,
     val frames: List<RadarFrame>,
+    val satelliteFrames: List<RadarFrame> = emptyList(),
     val generatedEpochSec: Long
 )

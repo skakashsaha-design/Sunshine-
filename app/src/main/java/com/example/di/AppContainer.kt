@@ -26,11 +26,13 @@ class AppContainer(context: Context) {
     val bmdProvider = BmdProvider(networkClient)
     val disasterService = DisasterAndAlertService(networkClient)
     val radarService = RadarService(networkClient)
+    val rssNewsService = RssNewsService(networkClient)
     val extendedWeatherService = ExtendedWeatherService(networkClient)
     val personalAiClient = PersonalAiAdvisorClient(networkClient)
 
     val weatherRepository = WeatherRepository(
         dao = database.dao(),
+        networkClient = networkClient,
         openMeteo = openMeteoProvider,
         metNorway = metNorwayProvider,
         weatherApi = weatherApiProvider,
@@ -39,7 +41,9 @@ class AppContainer(context: Context) {
         weatherbit = weatherbitProvider,
         googleWeather = googleWeatherProvider,
         personalAiClient = personalAiClient,
-        radarService = radarService
+        radarService = radarService,
+        rssNewsService = rssNewsService,
+        extendedWeatherService = extendedWeatherService
     )
 
     val disasterAlertRepository = DisasterAlertRepository(
@@ -52,7 +56,8 @@ class AppContainer(context: Context) {
     val locationRepository = LocationRepository(
         context = context,
         dao = database.dao(),
-        openMeteo = openMeteoProvider
+        openMeteo = openMeteoProvider,
+        networkClient = networkClient
     )
 
     val notificationHelper = NotificationHelper(context, database.dao())

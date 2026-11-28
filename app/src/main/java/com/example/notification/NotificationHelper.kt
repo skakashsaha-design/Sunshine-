@@ -33,7 +33,109 @@ class NotificationHelper(
         const val CHANNEL_AQI = "skypulse_aqi"
         const val CHANNEL_DISASTER = "skypulse_disaster"
         const val CHANNEL_WORLDWIDE = "skypulse_worldwide"
+        const val CHANNEL_ASTRONOMY = "skypulse_astronomy"
+        const val CHANNEL_GARDEN = "skypulse_garden"
+
+        fun detectIncomingWeatherWarning(
+            weather: WeatherBundle,
+            unit: TemperatureUnit
+        ): IncomingWeatherWarning? {
+            val upcoming = weather.hourly.take(6)
+            if (upcoming.isEmpty()) return null
+            val city = weather.location.name
+            val thunder = upcoming.firstOrNull {
+                it.condition == WeatherCondition.THUNDERSTORM || (it.capeJoulesKg ?: 0.0) >= 1400.0
+            }
+            if (thunder != null) {
+                val time = thunder.isoTime.substringAfter("T", "").take(5).ifBlank { "soon" }
+                val capePart = thunder.capeJoulesKg?.let { " · CAPE ${it.roundToInt()} J/kg" } ?: ""
+                return IncomingWeatherWarning(
+                    dedupeKey = "wx_thunder_${weather.location.id}_${thunder.isoTime.take(13)}",
+                    title = "Incoming Thunderstorm Warning: $city",
+                    body = "Expected around $time · ${GeoUtils.formatTemperature(thunder.temperatureC, unit)}$capePart",
+                    condition = WeatherCondition.THUNDERSTORM,
+                    isCritical = true
+                )
+            }
+            val snow = upcoming.firstOrNull {
+                it.condition == WeatherCondition.SNOW || (it.snowCm ?: 0.0) >= 0.2
+            }
+            if (snow != null) {
+                val time = snow.isoTime.substringAfter("T", "").take(5).ifBlank { "soon" }
+                val snowStr = snow.snowCm?.let { " · ${String.format(Locale.US, "%.1f", it)} cm/h" } ?: ""
+                return IncomingWeatherWarning(
+                    dedupeKey = "wx_snow_${weather.location.id}_${snow.isoTime.take(13)}",
+                    title = "Incoming Snow Warning: $city",
+                    body = "Snow expected around $time · ${GeoUtils.formatTemperature(snow.temperatureC, unit)}$snowStr",
+                    condition = WeatherCondition.SNOW,
+                    isCritical = (snow.snowCm ?: 0.0) >= 2.0
+                )
+            }
+            val sleet = upcoming.firstOrNull { it.condition == WeatherCondition.SLEET }
+            if (sleet != null) {
+                val time = sleet.isoTime.substringAfter("T", "").take(5).ifBlank { "soon" }
+                return IncomingWeatherWarning(
+                    dedupeKey = "wx_sleet_${weather.location.id}_${sleet.isoTime.take(13)}",
+                    title = "Freezing Rain / Sleet Warning: $city",
+                    body = "Icy precipitation expected around $time · ${GeoUtils.formatTemperature(sleet.temperatureC, unit)}",
+                    condition = WeatherCondition.SLEET,
+                    isCritical = true
+                )
+            }
+            val heavyRain = upcoming.firstOrNull {
+                it.condition == WeatherCondition.HEAVY_RAIN ||
+                    (it.rainMm ?: 0.0) >= 7.0 ||
+                    (it.precipitationMm ?: 0.0) >= 7.0
+            }
+            if (heavyRain != null) {
+                val time = heavyRain.isoTime.substringAfter("T", "").take(5).ifBlank { "soon" }
+                val mm = heavyRain.rainMm ?: heavyRain.precipitationMm ?: 7.0
+                return IncomingWeatherWarning(
+                    dedupeKey = "wx_heavyrain_${weather.location.id}_${heavyRain.isoTime.take(13)}",
+                    title = "Incoming Heavy Rain Warning: $city",
+                    body = "Up to ${String.format(Locale.US, "%.1f", mm)} mm/h around $time · ${GeoUtils.formatTemperature(heavyRain.temperatureC, unit)}",
+                    condition = WeatherCondition.HEAVY_RAIN,
+                    isCritical = true
+                )
+            }
+            val rain = upcoming.firstOrNull {
+                it.condition == WeatherCondition.RAIN ||
+                    (it.precipitationProbabilityPercent ?: 0) >= 65
+            }
+            if (rain != null) {
+                val time = rain.isoTime.substringAfter("T", "").take(5).ifBlank { "soon" }
+                return IncomingWeatherWarning(
+                    dedupeKey = "wx_rain_${weather.location.id}_${rain.isoTime.take(13)}",
+                    title = "Incoming Rain Warning: $city",
+                    body = "${rain.precipitationProbabilityPercent ?: 70}% chance around $time · ${GeoUtils.formatTemperature(rain.temperatureC, unit)}",
+                    condition = WeatherCondition.RAIN,
+                    isCritical = false
+                )
+            }
+            val fog = upcoming.firstOrNull {
+                it.condition == WeatherCondition.FOG || (it.visibilityKm ?: 10.0) < 0.8
+            }
+            if (fog != null) {
+                val time = fog.isoTime.substringAfter("T", "").take(5).ifBlank { "soon" }
+                return IncomingWeatherWarning(
+                    dedupeKey = "wx_fog_${weather.location.id}_${fog.isoTime.take(13)}",
+                    title = "Dense Fog Advisory: $city",
+                    body = "Low visibility forecast around $time · ${GeoUtils.formatTemperature(fog.temperatureC, unit)}",
+                    condition = WeatherCondition.FOG,
+                    isCritical = false
+                )
+            }
+            return null
+        }
     }
+
+    data class IncomingWeatherWarning(
+        val dedupeKey: String,
+        val title: String,
+        val body: String,
+        val condition: WeatherCondition,
+        val isCritical: Boolean
+    )
 
     fun ensureChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -46,7 +148,9 @@ class NotificationHelper(
             NotificationChannel(CHANNEL_RAIN, context.getString(R.string.channel_rain_name), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CHANNEL_AQI, context.getString(R.string.channel_aqi_name), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CHANNEL_DISASTER, context.getString(R.string.channel_disaster_name), NotificationManager.IMPORTANCE_HIGH),
-            NotificationChannel(CHANNEL_WORLDWIDE, "Worldwide Hazards & BWOT Alerts", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(CHANNEL_WORLDWIDE, "Worldwide Hazards & BWOT Alerts", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL_ASTRONOMY, "Special Astronomy & Sky Event Reminders", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL_GARDEN, "Garden Watering & Planting Reminders", NotificationManager.IMPORTANCE_DEFAULT)
         )
         mgr.createNotificationChannels(channels)
     }
@@ -55,6 +159,50 @@ class NotificationHelper(
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         } else true
+    }
+
+    suspend fun dispatchAstronomyReminderNotification(
+        eventId: String,
+        title: String,
+        body: String,
+        bigText: String? = null,
+        dedupeKey: String? = null
+    ): Boolean {
+        if (!hasNotificationPermission()) return false
+        ensureChannels()
+        val now = System.currentTimeMillis()
+        if (dedupeKey != null && wasRecentlySent(dedupeKey, now, 30L * 24L * 3600L * 1000L)) {
+            return false
+        }
+        postNotification(
+            id = ("astro_$eventId").hashCode(),
+            channelId = CHANNEL_ASTRONOMY,
+            title = title,
+            body = body,
+            bigText = bigText ?: body,
+            iconSpec = NotificationIconResolver.forAstronomyEvent()
+        )
+        if (dedupeKey != null) {
+            dao.markNotificationSent(NotificationLogEntity(dedupeKey, now))
+        }
+        return true
+    }
+
+    suspend fun dispatchGardenReminderNotification(
+        title: String,
+        body: String
+    ): Boolean {
+        if (!hasNotificationPermission()) return false
+        ensureChannels()
+        postNotification(
+            id = 2042,
+            channelId = CHANNEL_GARDEN,
+            title = title,
+            body = body,
+            bigText = body,
+            iconSpec = NotificationIconResolver.forWeatherCondition(WeatherCondition.PARTLY_CLOUDY)
+        )
+        return true
     }
 
     suspend fun dispatchMorningBriefingNotification(
@@ -170,27 +318,18 @@ class NotificationHelper(
         }
 
         if (settings.rainAlertsEnabled) {
-            val imminent = weather.hourly.take(3).firstOrNull {
-                (it.precipitationProbabilityPercent ?: 0) >= 65 || it.condition == WeatherCondition.THUNDERSTORM
-            }
-            if (imminent != null) {
-                val key = "rain_${weather.location.id}_${imminent.isoTime.take(13)}"
-                if (!wasRecentlySent(key, now, dedupeWindowMs)) {
-                    val isThunder = imminent.condition == WeatherCondition.THUNDERSTORM
-                    val label = if (isThunder) "Thunderstorm" else "Rain"
-                    val spec = NotificationIconResolver.forWeatherCondition(
-                        if (isThunder) WeatherCondition.THUNDERSTORM else WeatherCondition.RAIN
-                    )
-                    postNotification(
-                        id = key.hashCode(),
-                        channelId = CHANNEL_RAIN,
-                        title = "$label approaching ${weather.location.name}",
-                        body = "${imminent.precipitationProbabilityPercent ?: 70}% chance at ${imminent.isoTime.substringAfter("T", "").take(5)} · ${GeoUtils.formatTemperature(imminent.temperatureC, unit)}",
-                        bigText = null,
-                        iconSpec = spec
-                    )
-                    dao.markNotificationSent(NotificationLogEntity(key, now))
-                }
+            val warning = detectIncomingWeatherWarning(weather, unit)
+            if (warning != null && !wasRecentlySent(warning.dedupeKey, now, dedupeWindowMs)) {
+                val spec = NotificationIconResolver.forWeatherCondition(warning.condition)
+                postNotification(
+                    id = warning.dedupeKey.hashCode(),
+                    channelId = if (warning.isCritical) CHANNEL_ALERTS else CHANNEL_RAIN,
+                    title = warning.title,
+                    body = warning.body,
+                    bigText = null,
+                    iconSpec = spec
+                )
+                dao.markNotificationSent(NotificationLogEntity(warning.dedupeKey, now))
             }
         }
 
@@ -231,7 +370,6 @@ class NotificationHelper(
             }
         }
 
-        // Worldwide Alerts Notification (major global earthquakes, tsunamis, GDACS red/orange cyclones/floods, NASA EONET)
         if (settings.worldwideAlertsEnabled) {
             val globalCritical = disasters
                 .filter { ev ->

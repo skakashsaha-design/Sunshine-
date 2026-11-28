@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.domain.calc.GeoUtils
 import com.example.domain.model.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -222,6 +223,64 @@ class ExtendedWeatherService(private val client: NetworkClient) {
                 fetchedEpochMs = System.currentTimeMillis()
             )
         }
+    }
+
+    suspend fun fetchNearestLocalObservation(lat: Double, lon: Double): LocalStationObservation? =
+        fetchNearbyLocalObservations(lat, lon).firstOrNull()
+
+    suspend fun fetchNearbyLocalObservations(lat: Double, lon: Double): List<LocalStationObservation> {
+        val minLon = String.format(Locale.US, "%.2f", (lon - 2.0).coerceAtLeast(-180.0))
+        val minLat = String.format(Locale.US, "%.2f", (lat - 2.0).coerceAtLeast(-90.0))
+        val maxLon = String.format(Locale.US, "%.2f", (lon + 2.0).coerceAtMost(180.0))
+        val maxLat = String.format(Locale.US, "%.2f", (lat + 2.0).coerceAtMost(90.0))
+        val url = "https://aviationweather.gov/api/data/metar?format=json&bbox=$minLon,$minLat,$maxLon,$maxLat"
+        val body = client.getString(url).getOrNull() ?: return emptyList()
+        return parseNearbyMetarJson(body, lat, lon)
+    }
+
+    fun parseNearestMetarJson(body: String, userLat: Double, userLon: Double): LocalStationObservation? =
+        parseNearbyMetarJson(body, userLat, userLon).firstOrNull()
+
+    fun parseNearbyMetarJson(body: String, userLat: Double, userLon: Double): List<LocalStationObservation> {
+        return runCatching {
+            val arr = JSONArray(body)
+            if (arr.length() == 0) return emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    val icao = m.optString("icaoId", "").ifBlank { continue }
+                    val preset = commonAirports.firstOrNull { it.icao.equals(icao, ignoreCase = true) }
+                    val stationName = m.optString("name").ifBlank { preset?.name ?: icao }
+                    val rawVis = m.optString("visib", "").replace("+", "").trim().toDoubleOrNull()
+                    val windKt = m.optDoubleOrNull("wspd")
+                    val gustKt = m.optDoubleOrNull("wgst")
+                    val sLat = m.optDoubleOrNull("lat")
+                    val sLon = m.optDoubleOrNull("lon")
+                    val distKm = if (sLat != null && sLon != null) GeoUtils.haversineKm(userLat, userLon, sLat, sLon) else 0.0
+                    add(
+                        LocalStationObservation(
+                            stationIcao = icao,
+                            stationName = stationName,
+                            distanceKm = distKm,
+                            observationTimeIso = m.optString("reportTime", ""),
+                            rawMetar = m.optString("rawOb", "METAR unavailable"),
+                            tempC = m.optDoubleOrNull("temp"),
+                            dewpointC = m.optDoubleOrNull("dewp"),
+                            windSpeedKmh = windKt?.times(1.852),
+                            windGustKmh = gustKt?.times(1.852),
+                            windDirDeg = m.optIntOrNull("wdir"),
+                            visibilityKm = rawVis?.times(1.60934),
+                            pressureHpa = m.optDoubleOrNull("altim"),
+                            weatherText = m.optString("wxString").ifBlank { "No significant weather reported" },
+                            flightCategory = m.optString("fltCat").takeIf { it.isNotBlank() },
+                            source = "NOAA Aviation Weather METAR"
+                        )
+                    )
+                }
+            }.distinctBy { it.stationIcao }
+                .sortedBy { it.distanceKm }
+                .take(6)
+        }.getOrDefault(emptyList())
     }
 
     suspend fun fetchSpaceWeather(): Result<SpaceWeatherData> {

@@ -71,7 +71,7 @@ class BmdProvider(private val client: NetworkClient) {
             val maxGust = next24.mapNotNull { it.windGustKmh ?: it.windSpeedKmh }.maxOrNull() ?: cur.windSpeedKmh ?: 0.0
             val rain24h = next24.mapNotNull { it.precipitationMm }.sum()
             val hasThunder = next24.any { it.condition == WeatherCondition.THUNDERSTORM }
-            val cape = cur.capeJoulesKg ?: 0.0
+            val cape = maxOf(cur.capeJoulesKg ?: 0.0, next24.mapNotNull { it.capeJoulesKg }.maxOrNull() ?: 0.0)
 
             // BWOT Convective / Kalboishakhi & Lightning Analysis
             when {
@@ -184,6 +184,21 @@ class BmdProvider(private val client: NetworkClient) {
                     sourceName = "BMD Cold Wave Threshold Engine",
                     authority = "Derived using BMD Cold Wave Tiers (<=10°C)",
                     desc = "Minimum temperature drops to ${minTemp.toInt()}°C, matching BMD $tier criteria (<=10°C)."
+                )
+            }
+
+            if ((cur.visibilityKm ?: 10.0) < 0.7 || next24.take(8).any { (it.visibilityKm ?: 10.0) < 0.7 }) {
+                alerts += buildBdAlert(
+                    id = "bd_fog_${location.id}",
+                    title = "Riverine Dense Fog Advisory ($region)",
+                    category = AlertCategory.FOG,
+                    severity = AlertSeverity.MODERATE,
+                    origin = DataOrigin.MODEL_ESTIMATE,
+                    nowIso = nowIso,
+                    loc = location,
+                    sourceName = "BMD & BWOT Visibility Watch",
+                    authority = "Derived inland waterway visibility watch (<700 m)",
+                    desc = "Reduced riverine/highway visibility forecast across $region; caution for launch & highway transit."
                 )
             }
         }

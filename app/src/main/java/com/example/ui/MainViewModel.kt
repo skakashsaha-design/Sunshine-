@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.SkyPulseApp
 import com.example.data.repository.AlertsAndDisastersBundle
 import com.example.domain.calc.AstronomyCalculator
+import com.example.domain.calc.GardenAdvisorCalculator
+import com.example.domain.calc.MeteorologyCalculator
 import com.example.domain.calc.PerformanceHelper
 import com.example.domain.calc.RuntimePerformanceProfile
 import com.example.domain.calc.TripPlannerCalculator
@@ -45,6 +47,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _aqiState = MutableStateFlow<UiState<AirQualityData>>(UiState.Idle)
     val aqiState: StateFlow<UiState<AirQualityData>> = _aqiState.asStateFlow()
 
+    private val _astronomyExploreEpochMs = MutableStateFlow<Long?>(null)
+    val astronomyExploreEpochMs: StateFlow<Long?> = _astronomyExploreEpochMs.asStateFlow()
+
     private val _astronomyState = MutableStateFlow<AstronomySnapshot?>(null)
     val astronomyState: StateFlow<AstronomySnapshot?> = _astronomyState.asStateFlow()
 
@@ -56,6 +61,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _comparisonState = MutableStateFlow<UiState<List<ProviderComparisonEntry>>>(UiState.Idle)
     val comparisonState: StateFlow<UiState<List<ProviderComparisonEntry>>> = _comparisonState.asStateFlow()
+
+    private val _pingResultsState = MutableStateFlow<UiState<List<ProviderPingResult>>>(UiState.Idle)
+    val pingResultsState: StateFlow<UiState<List<ProviderPingResult>>> = _pingResultsState.asStateFlow()
+
+    private val _newsState = MutableStateFlow<List<WeatherNewsArticle>>(emptyList())
+    val newsState: StateFlow<List<WeatherNewsArticle>> = _newsState.asStateFlow()
+
+    private val _isLoadingNews = MutableStateFlow(false)
+    val isLoadingNews: StateFlow<Boolean> = _isLoadingNews.asStateFlow()
+
+    val customRssFeeds: StateFlow<List<NewsFeedSource>> = container.weatherRepository.observeCustomRssFeeds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val astronomyReminders: StateFlow<List<AstronomyReminderState>> = container.weatherRepository.observeAstronomyReminders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _modelComparisonState = MutableStateFlow<UiState<ModelComparisonResult>>(UiState.Idle)
     val modelComparisonState: StateFlow<UiState<ModelComparisonResult>> = _modelComparisonState.asStateFlow()
@@ -103,6 +123,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val isSoundPlaying: StateFlow<Boolean> = container.soundEngine.isPlaying
     val activeSound: StateFlow<AmbientSoundType> = container.soundEngine.activeSound
+    val soundStatusMessage: StateFlow<String?> = container.soundEngine.statusMessage
+    val isSosWhistlePlaying: StateFlow<Boolean> = container.soundEngine.isSosWhistlePlaying
+
+    val lifestyleSafetyReport: StateFlow<LifestyleSafetyReport?> = combine(
+        _weatherState,
+        _aqiState,
+        _alertsState,
+        preferences
+    ) { w, a, al, p ->
+        val bundle = (w as? UiState.Success)?.data ?: return@combine null
+        val aqi = (a as? UiState.Success)?.data
+        val alerts = (al as? UiState.Success)?.data?.alerts.orEmpty()
+        MeteorologyCalculator.buildLifestyleSafetyReport(bundle, aqi, alerts, p.temperatureUnit)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val gardenAdvice: StateFlow<GardenWeatherAdvice?> = combine(
+        _activeLocation,
+        _weatherState
+    ) { loc, w ->
+        val targetLoc = loc ?: return@combine null
+        val bundle = (w as? UiState.Success)?.data
+        GardenAdvisorCalculator.evaluate(targetLoc, bundle)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
         viewModelScope.launch {
@@ -116,10 +159,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectLocation(location: SavedLocation, forceRefresh: Boolean = false) {
         _activeLocation.value = location
         _mapFocusCoords.value = location.latitude to location.longitude
+        val cloudPct = (_weatherState.value as? UiState.Success)?.data?.current?.cloudCoverPercent
         _astronomyState.value = AstronomyCalculator.calculate(
             location.latitude,
             location.longitude,
-            location.timezoneId
+            location.timezoneId,
+            epochMs = _astronomyExploreEpochMs.value ?: System.currentTimeMillis(),
+            cloudCoverPercent = cloudPct
         )
         viewModelScope.launch {
             container.locationRepository.setDefaultLocation(location.id)
@@ -146,9 +192,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _astronomyState.value = AstronomyCalculator.calculate(
                     location.latitude,
                     location.longitude,
-                    location.timezoneId
+                    location.timezoneId,
+                    epochMs = _astronomyExploreEpochMs.value ?: System.currentTimeMillis(),
+                    cloudCoverPercent = bundle.current.cloudCoverPercent
                 )
-                // Lightweight lazy AQI load for home summary badge & widget
                 val aqiRes = container.weatherRepository.getAirQuality(location, forceRefresh = false)
                 aqiRes.getOrNull()?.let { aqi ->
                     _aqiState.value = UiState.Success(aqi)
@@ -189,23 +236,70 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAstronomy() {
         val loc = _activeLocation.value ?: return
-        _astronomyState.value = AstronomyCalculator.calculate(
+        val cloudPct = (_weatherState.value as? UiState.Success)?.data?.current?.cloudCoverPercent
+        val epochMs = _astronomyExploreEpochMs.value ?: System.currentTimeMillis()
+        val base = AstronomyCalculator.calculate(
             loc.latitude,
             loc.longitude,
-            loc.timezoneId
+            loc.timezoneId,
+            epochMs = epochMs,
+            cloudCoverPercent = cloudPct
         )
+        _astronomyState.value = base
+        val keys = preferences.value.personalKeys
+        if (keys.astronomyCustomEndpoint.isNotBlank()) {
+            viewModelScope.launch {
+                val extraEvents = container.weatherRepository.fetchCustomAstronomyEvents(keys)
+                if (extraEvents.isNotEmpty()) {
+                    val cur = _astronomyState.value ?: base
+                    _astronomyState.value = cur.copy(
+                        events = (cur.events + extraEvents).distinctBy { it.id }
+                    )
+                }
+            }
+        }
+    }
+
+    fun setAstronomyExploreTime(epochMs: Long?) {
+        _astronomyExploreEpochMs.value = epochMs
+        refreshAstronomy()
+    }
+
+    fun shiftAstronomyHours(deltaHours: Int) {
+        val current = _astronomyExploreEpochMs.value ?: System.currentTimeMillis()
+        setAstronomyExploreTime(current + deltaHours * 3600L * 1000L)
+    }
+
+    fun toggleAstronomyReminder(event: AstronomyEventInfo, enabled: Boolean) {
+        viewModelScope.launch {
+            container.weatherRepository.toggleAstronomyReminder(event, enabled)
+        }
+    }
+
+    fun sendAstronomyTestNotification(event: AstronomyEventInfo) {
+        viewModelScope.launch {
+            container.notificationHelper.dispatchAstronomyReminderNotification(
+                eventId = "test_${event.id.ifBlank { event.title }}",
+                title = "Astronomy Alert: ${event.title}",
+                body = "${event.dateStr} · ${event.description}",
+                dedupeKey = null
+            )
+        }
     }
 
     fun loadAlertsAndDisasters() {
         val loc = _activeLocation.value ?: return
         val weather = (_weatherState.value as? UiState.Success)?.data
+        val aqi = (_aqiState.value as? UiState.Success)?.data
         val prefs = preferences.value
         viewModelScope.launch {
             _alertsState.value = UiState.Loading
             val bundle = container.disasterAlertRepository.loadAlertsAndDisasters(
-                loc,
-                weather,
-                prefs.personalKeys.bmdCustomFeedUrl
+                location = loc,
+                weatherBundle = weather,
+                customBmdFeedUrl = prefs.personalKeys.bmdCustomFeedUrl,
+                personalKeys = prefs.personalKeys,
+                aqi = aqi
             )
             _alertsState.value = UiState.Success(bundle)
             if (weather != null) {
@@ -223,8 +317,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadRadarTimeline() {
+        val customHost = preferences.value.personalKeys.customRainViewerHost
         viewModelScope.launch {
-            container.weatherRepository.getRadarTimeline().onSuccess {
+            container.weatherRepository.getRadarTimeline(customHost).onSuccess {
                 _radarTimeline.value = it
             }
         }
@@ -236,6 +331,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _comparisonState.value = UiState.Loading
             val entries = container.weatherRepository.compareAllProviders(loc, preferences.value)
             _comparisonState.value = UiState.Success(entries)
+        }
+    }
+
+    fun runApiPingTest() {
+        val loc = _activeLocation.value ?: return
+        viewModelScope.launch {
+            _pingResultsState.value = UiState.Loading
+            val results = container.weatherRepository.pingAllEndpoints(loc, preferences.value)
+            _pingResultsState.value = UiState.Success(results)
+        }
+    }
+
+    fun loadWeatherNews(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            _isLoadingNews.value = true
+            val prefs = preferences.value
+            val list = container.weatherRepository.loadWeatherNews(
+                language = prefs.language,
+                forceRefresh = forceRefresh,
+                personalKeys = prefs.personalKeys,
+                location = _activeLocation.value
+            )
+            _newsState.value = list
+            _isLoadingNews.value = false
+        }
+    }
+
+    fun addCustomRssFeed(title: String, url: String) {
+        if (url.isBlank()) return
+        viewModelScope.launch {
+            container.weatherRepository.addCustomRssFeed(title, url)
+            loadWeatherNews(forceRefresh = true)
+        }
+    }
+
+    fun deleteCustomRssFeed(id: String) {
+        viewModelScope.launch {
+            container.weatherRepository.deleteCustomRssFeed(id)
+            loadWeatherNews(forceRefresh = true)
         }
     }
 
@@ -335,7 +469,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             _isSearching.value = true
-            _searchResults.value = container.locationRepository.searchCities(query)
+            _searchResults.value = container.locationRepository.searchCities(query, preferences.value.personalKeys)
             _isSearching.value = false
         }
     }
@@ -375,15 +509,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun inspectMapPoint(lat: Double, lon: Double) {
         _mapFocusCoords.value = lat to lon
         viewModelScope.launch {
-            _pointWeatherPreview.value = "Inspecting ${String.format(java.util.Locale.US, "%.3f, %.3f", lat, lon)}..."
+            val p = preferences.value
+            val coordText = com.example.domain.calc.GeoUtils.formatCoordinates(lat, lon, p.coordinateFormat)
+            _pointWeatherPreview.value = "Inspecting $coordText..."
             val res = container.openMeteoProvider.fetchWeather(lat, lon, "UTC", null)
             _pointWeatherPreview.value = when (res) {
                 is com.example.data.remote.ProviderResult.Success -> {
                     val c = res.snapshot.current
-                    val temp = com.example.domain.calc.GeoUtils.formatTemperature(c.temperatureC, preferences.value.temperatureUnit)
-                    "Point ${String.format(java.util.Locale.US, "%.2f, %.2f", lat, lon)}: $temp · ${c.conditionLabel} · Wind ${c.windSpeedKmh?.toInt() ?: "--"} km/h · RH ${c.humidityPercent ?: "--"}%"
+                    val temp = com.example.domain.calc.GeoUtils.formatTemperature(c.temperatureC, p.temperatureUnit)
+                    val wind = com.example.domain.calc.GeoUtils.formatWind(c.windSpeedKmh, p.windUnit)
+                    "Point $coordText: $temp · ${c.conditionLabel} · Wind $wind · RH ${c.humidityPercent ?: "--"}%"
                 }
-                else -> "Point ${String.format(java.util.Locale.US, "%.2f, %.2f", lat, lon)} (weather lookup unavailable offline)"
+                else -> "Point $coordText (weather lookup unavailable offline)"
             }
         }
     }
@@ -416,7 +553,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (type == AmbientSoundType.NONE) {
                 container.soundEngine.stop()
             } else {
-                container.soundEngine.start(type, prefs.ambientVolume, prefs.ambientAutoStopMinutes)
+                container.soundEngine.start(
+                    type = type,
+                    volume = prefs.ambientVolume,
+                    autoStopMinutes = prefs.ambientAutoStopMinutes,
+                    customStreamUrl = prefs.personalKeys.customAudioStreamUrl
+                )
             }
             viewModelScope.launch { container.preferencesManager.updateAmbientSettings(type, prefs.ambientVolume, prefs.ambientAutoStopMinutes) }
         }
@@ -432,7 +574,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prefs = preferences.value
         viewModelScope.launch { container.preferencesManager.updateAmbientSettings(prefs.ambientSound, prefs.ambientVolume, minutes) }
         if (container.soundEngine.isPlaying.value && prefs.ambientSound != AmbientSoundType.NONE) {
-            container.soundEngine.start(prefs.ambientSound, prefs.ambientVolume, minutes)
+            container.soundEngine.start(
+                type = prefs.ambientSound,
+                volume = prefs.ambientVolume,
+                autoStopMinutes = minutes,
+                customStreamUrl = prefs.personalKeys.customAudioStreamUrl
+            )
         }
     }
 
@@ -459,9 +606,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val aqi = (_aqiState.value as? UiState.Success)?.data
                 ?: container.weatherRepository.getAirQuality(targetLoc, forceRefresh = false).getOrNull()
-            val astronomy = AstronomyCalculator.calculate(targetLoc.latitude, targetLoc.longitude, targetLoc.timezoneId)
+            val astronomy = AstronomyCalculator.calculate(
+                targetLoc.latitude,
+                targetLoc.longitude,
+                targetLoc.timezoneId,
+                cloudCoverPercent = weather.current.cloudCoverPercent
+            )
             val alertsData = (_alertsState.value as? UiState.Success)?.data
-                ?: container.disasterAlertRepository.loadAlertsAndDisasters(targetLoc, weather, prefs.personalKeys.bmdCustomFeedUrl)
+                ?: container.disasterAlertRepository.loadAlertsAndDisasters(targetLoc, weather, prefs.personalKeys.bmdCustomFeedUrl, prefs.personalKeys)
 
             container.notificationHelper.dispatchMorningBriefingNotification(
                 weather = weather,
@@ -476,8 +628,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleSosWhistle() {
+        if (container.soundEngine.isSosWhistlePlaying.value) {
+            container.soundEngine.stopSosWhistle()
+        } else {
+            container.soundEngine.startSosWhistle()
+        }
+    }
+
     // Settings mutators
     fun updateLanguage(lang: AppLanguage) { viewModelScope.launch { container.preferencesManager.updateLanguage(lang) } }
+    fun updateBilingualSafetyMode(enabled: Boolean) { viewModelScope.launch { container.preferencesManager.updateBilingualSafetyMode(enabled) } }
+    fun updateTtsConfig(rate: Float, pitch: Float) { viewModelScope.launch { container.preferencesManager.updateTtsConfig(rate, pitch) } }
+    fun toggleGoBagItem(id: String, checked: Boolean) { viewModelScope.launch { container.preferencesManager.toggleGoBagItem(id, checked) } }
+    fun resetGoBagChecklist() { viewModelScope.launch { container.preferencesManager.resetGoBagChecklist() } }
+    fun updateEmergencyProfile(profile: EmergencyProfile) { viewModelScope.launch { container.preferencesManager.updateEmergencyProfile(profile) } }
     fun updateTheme(theme: ThemeAppearance) { viewModelScope.launch { container.preferencesManager.updateTheme(theme) } }
     fun updateFontStyle(style: FontStylePreset) { viewModelScope.launch { container.preferencesManager.updateFontStyle(style) } }
     fun updateBackgroundStyle(style: BackgroundStyle) { viewModelScope.launch { container.preferencesManager.updateBackgroundStyle(style) } }
@@ -486,6 +651,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateTempUnit(unit: TemperatureUnit) { viewModelScope.launch { container.preferencesManager.updateTemperatureUnit(unit) } }
     fun updateWindUnit(unit: WindUnit) { viewModelScope.launch { container.preferencesManager.updateWindUnit(unit) } }
     fun updatePressureUnit(unit: PressureUnit) { viewModelScope.launch { container.preferencesManager.updatePressureUnit(unit) } }
+    fun updatePrecipitationUnit(unit: PrecipitationUnit) { viewModelScope.launch { container.preferencesManager.updatePrecipitationUnit(unit) } }
+    fun updateVisibilityUnit(unit: VisibilityUnit) { viewModelScope.launch { container.preferencesManager.updateVisibilityUnit(unit) } }
+    fun updateTimeFormat(format: TimeFormatPreference) { viewModelScope.launch { container.preferencesManager.updateTimeFormat(format) } }
+    fun updateAqiScale(scale: AqiScalePreference) { viewModelScope.launch { container.preferencesManager.updateAqiScale(scale) } }
+    fun updateCoordinateFormat(format: CoordinateFormat) { viewModelScope.launch { container.preferencesManager.updateCoordinateFormat(format) } }
+    fun updateCombineWeatherApis(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesManager.updateCombineWeatherApis(enabled)
+            _activeLocation.value?.let { refreshWeatherInternal(it, forceRefresh = true) }
+        }
+    }
     fun updateProvider(auto: Boolean, id: ProviderId) {
         viewModelScope.launch {
             container.preferencesManager.updateProviderSelection(auto, id)
@@ -506,7 +682,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    fun updatePersonalKeys(keys: PersonalApiKeys) { viewModelScope.launch { container.preferencesManager.updatePersonalKeys(keys) } }
+    fun updatePersonalKeys(keys: PersonalApiKeys) {
+        viewModelScope.launch {
+            container.preferencesManager.updatePersonalKeys(keys)
+        }
+    }
     fun updateWallpaperStaticFallback(staticOnly: Boolean) { viewModelScope.launch { container.preferencesManager.updateWallpaperMode(staticOnly) } }
+    fun updateWallpaperConfig(staticOnly: Boolean, preset: LiveWallpaperPreset, showParticles: Boolean, fps: Int) {
+        viewModelScope.launch {
+            container.preferencesManager.updateWallpaperConfig(staticOnly, preset, showParticles, fps)
+        }
+    }
+    fun updateMapDefaults(baseLayer: MapBaseLayer, weatherLayer: MapWeatherLayer, opacity: Float) {
+        viewModelScope.launch {
+            container.preferencesManager.updateMapDefaults(baseLayer, weatherLayer, opacity)
+        }
+    }
     fun updateIconPack(pack: IconPackPreset) { viewModelScope.launch { container.preferencesManager.updateIconPack(pack) } }
+
+    fun updateEnabledCalendarCategories(categories: Set<CalendarEventCategory>) {
+        viewModelScope.launch { container.preferencesManager.updateEnabledCalendarCategories(categories) }
+    }
+
+    fun updateGardenReminders(watering: Boolean, planting: Boolean) {
+        viewModelScope.launch { container.preferencesManager.updateGardenReminders(watering, planting) }
+    }
+
+    fun sendGardenTestNotification() {
+        val advice = gardenAdvice.value ?: return
+        val isBn = preferences.value.language == AppLanguage.BENGALI
+        viewModelScope.launch {
+            val title = if (isBn) "বাগান ও গাছের রিমাইন্ডার (${advice.locationName})" else "Garden & Plant Reminder (${advice.locationName})"
+            val body = if (isBn) advice.wateringSummaryBn else advice.wateringSummaryEn
+            container.notificationHelper.dispatchGardenReminderNotification(title, body)
+        }
+    }
 }

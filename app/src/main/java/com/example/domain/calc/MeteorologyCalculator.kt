@@ -333,21 +333,26 @@ object MeteorologyCalculator {
 
         val wardrobeTips = mutableListOf<String>()
         if (maxRainProb >= 45 || current.condition == WeatherCondition.RAIN || current.condition == WeatherCondition.DRIZZLE) {
-            wardrobeTips += "Carry compact umbrella or waterproof shell; allow extra commute braking distance."
+            wardrobeTips += "What to Wear: Waterproof outer shell, sturdy footwear & umbrella."
+            wardrobeTips += "Foods to Avoid: Avoid raw street food and exposed items during rain/damp conditions."
+        } else {
+            wardrobeTips += "What to Wear: Breathable cotton/linen layers & sunglasses."
         }
         if (current.feelsLikeC >= 30.0) {
-            wardrobeTips += "Breathable cotton/linen layers & electrolyte hydration recommended."
+            wardrobeTips += "Water & Hydration: Drink 3.0L–3.5L (12–14 glasses) of water + electrolytes today due to high heat."
+            wardrobeTips += "Foods to Eat / Avoid: Eat cooling hydrating foods (watermelon, citrus, cucumbers). Avoid heavy greasy/fried meals and excess caffeine."
         } else if (current.temperatureC <= 16.0) {
-            wardrobeTips += "Wear a wind-resistant mid-layer, especially after sunset."
+            wardrobeTips += "Water & Hydration: Drink 2.0L–2.5L of water; herbal warm teas recommended."
+            wardrobeTips += "Foods to Eat: Warm nourishing soups, whole grains, and seasonal vegetables."
+        } else {
+            wardrobeTips += "Water & Hydration: Maintain steady hydration (2.5L / 10 glasses)."
+            wardrobeTips += "Foods to Eat / Avoid: Balanced diet with fresh produce; avoid overly processed snacks."
         }
         if ((current.uvIndex ?: 0.0) >= 5.5 || (daily.firstOrNull()?.uvIndexMax ?: 0.0) >= 6.0) {
-            wardrobeTips += "Apply SPF 30+ sunscreen & UV sunglasses during midday hours."
+            wardrobeTips += "Sun Protection: Apply SPF 30+ sunscreen and wear a wide-brimmed hat."
         }
         if (aqiVal >= 120) {
-            wardrobeTips += "High particulate load (AQI $aqiVal): use N95 mask for outdoor travel."
-        }
-        if (wardrobeTips.isEmpty()) {
-            wardrobeTips += "Light comfortable attire suits today's mild atmospheric profile."
+            wardrobeTips += "Air Quality Advisory: Wear an N95 mask outdoors due to elevated particulate load (AQI $aqiVal)."
         }
 
         val capeNote = current.capeJoulesKg?.let { "CAPE ${it.roundToInt()} J/kg" } ?: "CAPE N/A"
@@ -425,6 +430,190 @@ object MeteorologyCalculator {
             conditionLabel = rep.conditionLabel,
             rainRiskPercent = rainPeak,
             summary = "${rep.conditionLabel} · Rain $rainPeak%"
+        )
+    }
+
+    fun buildLifestyleSafetyReport(
+        bundle: WeatherBundle,
+        aqi: AirQualityData?,
+        alerts: List<WeatherAlert>,
+        unit: TemperatureUnit
+    ): LifestyleSafetyReport {
+        val cur = bundle.current
+        val next12 = bundle.hourly.take(12)
+        val rainPeak = next12.mapNotNull { it.precipitationProbabilityPercent }.maxOrNull() ?: cur.rainProbabilityPercent ?: 0
+        val maxGust = next12.mapNotNull { it.windGustKmh ?: it.windSpeedKmh }.maxOrNull() ?: cur.windGustKmh ?: cur.windSpeedKmh ?: 0.0
+        val minVis = minOf(cur.visibilityKm ?: 10.0, next12.mapNotNull { it.visibilityKm }.minOrNull() ?: 10.0)
+        val hasIceSnow = cur.condition in setOf(WeatherCondition.SNOW, WeatherCondition.SLEET) ||
+            next12.any { it.condition in setOf(WeatherCondition.SNOW, WeatherCondition.SLEET) || it.temperatureC <= 0.5 }
+        val wetBulb = cur.wetBulbTempC ?: cur.humidityPercent?.let { calculateWetBulbC(cur.temperatureC, it) } ?: cur.temperatureC
+        val trend = cur.pressureTrend ?: determinePressureTrend(bundle.hourly)
+
+        // 1. Road & Commute Hazard Safety (higher score = safer)
+        var roadSafety = 95
+        val roadReasons = mutableListOf<String>()
+        if (hasIceSnow) {
+            roadSafety -= 35; roadReasons += "Ice/snow traction hazard"
+        }
+        if (minVis < 1.2) {
+            roadSafety -= 32; roadReasons += "Low visibility (${String.format(java.util.Locale.US, "%.1f", minVis)} km)"
+        }
+        if (rainPeak >= 65 || (cur.precipitationMm ?: 0.0) >= 3.0) {
+            roadSafety -= 22; roadReasons += "Wet road / hydroplaning ($rainPeak%)"
+        }
+        if (maxGust >= 55.0) {
+            roadSafety -= 20; roadReasons += "Crosswind gusts (${maxGust.roundToInt()} km/h)"
+        }
+        roadSafety = roadSafety.coerceIn(10, 100)
+        val roadLabel = when {
+            roadSafety >= 80 -> "Clear Commute"
+            roadSafety >= 55 -> "Drive With Caution"
+            else -> "High Travel Hazard"
+        }
+
+        // 2. Barometric Migraine & Joint Sensitivity
+        val migraineRiskHigh = trend == PressureTrend.FALLING_RAPIDLY || trend == PressureTrend.RISING_RAPIDLY
+        val migraineScore = when (trend) {
+            PressureTrend.FALLING_RAPIDLY -> 28
+            PressureTrend.RISING_RAPIDLY -> 38
+            PressureTrend.FALLING -> 58
+            PressureTrend.RISING -> 70
+            PressureTrend.STEADY, null -> 90
+        }
+        val migraineLabel = when (trend) {
+            PressureTrend.FALLING_RAPIDLY -> "High Trigger (Rapid Drop)"
+            PressureTrend.RISING_RAPIDLY -> "Elevated Trigger (Rapid Rise)"
+            PressureTrend.FALLING -> "Moderate Sensitivity"
+            PressureTrend.RISING -> "Low Sensitivity"
+            PressureTrend.STEADY, null -> "Minimal Trigger (Steady)"
+        }
+
+        // 3. Occupational Heatstroke & Cold Hypothermia Safety
+        val thermalSafety = when {
+            wetBulb >= 30.0 || cur.feelsLikeC >= 41.0 -> 20
+            wetBulb >= 27.0 || cur.feelsLikeC >= 35.0 -> 45
+            cur.temperatureC <= -5.0 -> 35
+            cur.temperatureC <= 6.0 -> 65
+            else -> 90
+        }
+        val thermalLabel = when {
+            wetBulb >= 30.0 || cur.feelsLikeC >= 41.0 -> "Extreme Heat Stress"
+            wetBulb >= 27.0 || cur.feelsLikeC >= 35.0 -> "Heat Caution"
+            cur.temperatureC <= -5.0 -> "Severe Frost Risk"
+            cur.temperatureC <= 6.0 -> "Cold Chill Advisory"
+            else -> "Safe Thermal Zone"
+        }
+
+        // 4. Mosquito, Mold & Allergen Respiratory Environment
+        val rh = cur.humidityPercent ?: 60
+        val windKmh = cur.windSpeedKmh ?: 10.0
+        val mosquitoHigh = cur.temperatureC in 22.0..34.0 && rh >= 68 && windKmh < 18.0
+        val aqiVal = aqi?.usAqi ?: 50
+        val bioScore = (100 - (if (mosquitoHigh) 30 else 0) - (if (aqiVal > 100) (aqiVal - 100) / 3 else 0) - (if (rh > 82) 15 else 0)).coerceIn(15, 96)
+        val bioLabel = when {
+            aqiVal >= 151 -> "Poor Air / Mask Needed"
+            mosquitoHigh -> "High Mosquito & Dampness"
+            rh < 35 && windKmh > 20 -> "Dust & Pollen Dispersion"
+            else -> "Balanced Bio-Comfort"
+        }
+
+        // 5. Outdoor Drying & Laundry Index
+        val vpd = cur.vaporPressureDeficitKpa ?: 0.8
+        val dryingScore = when {
+            rainPeak >= 60 || cur.condition in setOf(WeatherCondition.RAIN, WeatherCondition.HEAVY_RAIN, WeatherCondition.DRIZZLE) -> 18
+            vpd >= 1.2 && rainPeak < 25 -> 95
+            rh <= 65 && rainPeak < 30 -> 82
+            else -> 52
+        }
+        val dryingLabel = when {
+            dryingScore >= 80 -> "Fast Dry Outdoors"
+            dryingScore >= 50 -> "Slow / Partial Dry"
+            else -> "Dry Indoors (Rain Risk)"
+        }
+
+        // 6. Night Stargazing & Sky Clarity
+        val cloud = cur.cloudCoverPercent ?: 40
+        val starScore = (100 - cloud - (if (aqiVal > 120) 20 else 0) - (if ((cur.visibilityKm ?: 10.0) < 5.0) 25 else 0)).coerceIn(10, 98)
+        val starLabel = when {
+            starScore >= 78 -> "Crisp Viewing Sky"
+            starScore >= 48 -> "Partly Obscured"
+            else -> "Cloudy / Hazy Sky"
+        }
+
+        val hydrationLiters = when {
+            cur.feelsLikeC >= 36.0 -> 3.8
+            cur.feelsLikeC >= 30.0 -> 3.2
+            cur.temperatureC >= 22.0 -> 2.6
+            else -> 2.1
+        }
+
+        val overall = when {
+            alerts.any { it.severity.rank >= AlertSeverity.SEVERE.rank } || roadSafety < 50 || thermalSafety < 40 ->
+                "High Caution Advised"
+            roadSafety >= 80 && thermalSafety >= 75 -> "Favorable Daily Conditions"
+            else -> "Moderate Weather Friction"
+        }
+
+        return LifestyleSafetyReport(
+            locationName = bundle.location.name,
+            overallReadinessLabel = overall,
+            hydrationLitersRecommended = hydrationLiters,
+            items = listOf(
+                LifestyleSafetyIndex(
+                    id = "road",
+                    title = "Commute & Road Safety",
+                    ratingLabel = roadLabel,
+                    score = roadSafety,
+                    isRiskHigh = roadSafety < 60,
+                    detail = if (roadReasons.isEmpty()) "Good road visibility (${String.format(java.util.Locale.US, "%.1f", minVis)} km) and dry traction." else roadReasons.joinToString(" · "),
+                    actionTip = if (roadSafety < 60) "Increase following distance, avoid flooded underpasses, and check tires/wipers." else "Normal commute conditions."
+                ),
+                LifestyleSafetyIndex(
+                    id = "migraine",
+                    title = "Barometric Migraine & Joint Trigger",
+                    ratingLabel = migraineLabel,
+                    score = migraineScore,
+                    isRiskHigh = migraineRiskHigh,
+                    detail = "Pressure ${cur.pressureHpa?.roundToInt() ?: "--"} hPa · ${buildInsights(cur, bundle.hourly, emptyList()).pressureAnalysis}",
+                    actionTip = if (migraineRiskHigh) "Stay hydrated, avoid sudden bright glare, and keep prescribed relief nearby." else "Pressure is stable — low barometric trigger."
+                ),
+                LifestyleSafetyIndex(
+                    id = "thermal",
+                    title = "Outdoor Work & Wet-Bulb Safety",
+                    ratingLabel = thermalLabel,
+                    score = thermalSafety,
+                    isRiskHigh = thermalSafety < 55,
+                    detail = "Wet-bulb ${GeoUtils.formatTemperature(wetBulb, unit)} · Feels ${GeoUtils.formatTemperature(cur.feelsLikeC, unit)} · UV ${cur.uvIndex?.roundToInt() ?: "--"}",
+                    actionTip = if (thermalSafety < 55) "Limit continuous outdoor labor; take shade/water breaks every 20–30 min." else "Safe for normal outdoor exercise with steady hydration."
+                ),
+                LifestyleSafetyIndex(
+                    id = "bio",
+                    title = "Mosquito, Mold & Air Sensitivity",
+                    ratingLabel = bioLabel,
+                    score = bioScore,
+                    isRiskHigh = bioScore < 55,
+                    detail = "Humidity $rh% · Wind ${windKmh.roundToInt()} km/h · US AQI ${aqi?.usAqi ?: "--"}",
+                    actionTip = if (mosquitoHigh) "Empty standing water after rain and wear repellent at dusk/dawn." else if (aqiVal >= 151) "Wear N95 mask outdoors." else "Keep indoor ventilation active."
+                ),
+                LifestyleSafetyIndex(
+                    id = "drying",
+                    title = "Outdoor Drying & Laundry",
+                    ratingLabel = dryingLabel,
+                    score = dryingScore,
+                    isRiskHigh = dryingScore < 40,
+                    detail = "VPD ${String.format(java.util.Locale.US, "%.2f", vpd)} kPa · Rain prob $rainPeak% · RH $rh%",
+                    actionTip = if (dryingScore >= 75) "Strong evaporation window — ideal for line-drying." else "Use indoor ventilation or dehumidified drying."
+                ),
+                LifestyleSafetyIndex(
+                    id = "stargazing",
+                    title = "Night Sky & Stargazing Clarity",
+                    ratingLabel = starLabel,
+                    score = starScore,
+                    isRiskHigh = false,
+                    detail = "Cloud cover $cloud% · Visibility ${String.format(java.util.Locale.US, "%.1f", cur.visibilityKm ?: 10.0)} km",
+                    actionTip = if (starScore >= 75) "Clear sky window after astronomical twilight — visit Astronomy tab for planets/moon." else "Clouds or haze may obscure faint deep-sky targets."
+                )
+            )
         )
     }
 }
