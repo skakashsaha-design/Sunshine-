@@ -35,6 +35,8 @@ class NotificationHelper(
         const val CHANNEL_WORLDWIDE = "skypulse_worldwide"
         const val CHANNEL_ASTRONOMY = "skypulse_astronomy"
         const val CHANNEL_GARDEN = "skypulse_garden"
+        const val CHANNEL_ONGOING = "skypulse_ongoing"
+        const val ID_ONGOING_WEATHER = 1005
 
         fun detectIncomingWeatherWarning(
             weather: WeatherBundle,
@@ -150,7 +152,11 @@ class NotificationHelper(
             NotificationChannel(CHANNEL_DISASTER, context.getString(R.string.channel_disaster_name), NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(CHANNEL_WORLDWIDE, "Worldwide Hazards & BWOT Alerts", NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(CHANNEL_ASTRONOMY, "Special Astronomy & Sky Event Reminders", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(CHANNEL_GARDEN, "Garden Watering & Planting Reminders", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL_GARDEN, "Garden Watering & Planting Reminders", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL_ONGOING, "Ongoing Live Weather Bar", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Persistent status bar weather and active alert readout"
+                setShowBadge(false)
+            }
         )
         mgr.createNotificationChannels(channels)
     }
@@ -438,5 +444,76 @@ class NotificationHelper(
         runCatching {
             NotificationManagerCompat.from(context).notify(id, builder.build())
         }
+    }
+
+    fun dispatchOngoingWeatherNotification(
+        weather: WeatherBundle,
+        aqi: AirQualityData?,
+        alerts: List<WeatherAlert>,
+        unit: TemperatureUnit
+    ) {
+        if (!hasNotificationPermission()) return
+        ensureChannels()
+        val cur = weather.current
+        val temp = GeoUtils.formatTemperature(cur.temperatureC, unit)
+        val feels = GeoUtils.formatTemperature(cur.feelsLikeC, unit)
+        val aqiPart = aqi?.usAqi?.let { " · AQI $it" } ?: ""
+        val alertPart = alerts.firstOrNull()?.let { " · Alert: ${it.title}" } ?: ""
+        val title = "${weather.location.name} · $temp · ${cur.conditionLabel}"
+        val body = "Feels $feels · RH ${cur.humidityPercent ?: "--"}% · Wind ${cur.windSpeedKmh?.roundToInt() ?: "--"} km/h$aqiPart$alertPart"
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            ID_ONGOING_WEATHER,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val iconSpec = NotificationIconResolver.forWeatherCondition(cur.condition)
+        val badgeBitmap = NotificationIconResolver.createLargeBadgeBitmap(context, iconSpec)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
+            .setSmallIcon(iconSpec.smallIconRes)
+            .setColor(iconSpec.accentColorArgb)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        if (badgeBitmap != null) {
+            builder.setLargeIcon(badgeBitmap)
+        }
+        runCatching {
+            NotificationManagerCompat.from(context).notify(ID_ONGOING_WEATHER, builder.build())
+        }
+    }
+
+    fun cancelOngoingWeatherNotification() {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(ID_ONGOING_WEATHER)
+        }
+    }
+
+    suspend fun dispatchCalendarReminderNotification(
+        eventId: String,
+        title: String,
+        body: String
+    ): Boolean {
+        if (!hasNotificationPermission()) return false
+        ensureChannels()
+        postNotification(
+            id = ("cal_$eventId").hashCode(),
+            channelId = CHANNEL_ASTRONOMY,
+            title = title,
+            body = body,
+            bigText = body,
+            iconSpec = NotificationIconResolver.forAstronomyEvent()
+        )
+        return true
     }
 }

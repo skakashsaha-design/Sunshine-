@@ -85,20 +85,20 @@ fun MoreHubScreen(
                 }
             }
 
-            item { HubCategoryLabel("Planning & Forecasting") }
-            item { MoreHubRow("Commute, Migraine & Health Radar", "Road hazard, barometric migraine, wet-bulb & laundry/stargazing scores", Icons.Default.DirectionsCar, onOpenLifestyleHealth, "more_lifestyle_health") }
-            item { MoreHubRow("Trip & Event Host Planner", "Evaluate specific days to host events or travel safely", Icons.Default.EventAvailable, onOpenTripPlanner, "more_trip_planner") }
-            item { MoreHubRow("AI Weather & Safety Chatbot", "Ask AI about weather, outfits, hydration & food guidance", Icons.Default.SmartToy, onOpenAiChat, "more_ai_chat") }
-            item { MoreHubRow("Weather News & RSS Feed", "14-language Google News weather & disaster updates with Voice TTS", Icons.Default.RssFeed, onOpenNewsRss, "more_news_rss") }
+            item { HubCategoryLabel(strings.planningForecastingCategory) }
+            item { MoreHubRow(strings.dailySafetyHealthTitle, "Road hazard, barometric migraine, go-outside/drive/play verdicts", Icons.Default.DirectionsCar, onOpenLifestyleHealth, "more_lifestyle_health") }
+            item { MoreHubRow(strings.tripPlannerTitle, "Best day finder, checklists & weather event hosting", Icons.Default.EventAvailable, onOpenTripPlanner, "more_trip_planner") }
+            item { MoreHubRow(strings.aiChatTitle, "Ask AI about weather, outfits, hydration & food guidance", Icons.Default.SmartToy, onOpenAiChat, "more_ai_chat") }
+            item { MoreHubRow(strings.newsRssTitle, "14-language Google News weather & disaster updates with Voice TTS", Icons.Default.RssFeed, onOpenNewsRss, "more_news_rss") }
             item { MoreHubRow("Model Comparison & Confidence", "Compare ECMWF, GFS, ICON, JMA, GEM & ensemble spread", Icons.Default.Insights, onOpenModels, "more_models") }
             item { MoreHubRow(strings.gardenTitle, strings.gardenSubtitle, Icons.Default.Spa, onOpenGarden, "more_garden") }
             item { MoreHubRow(strings.calendarTitle, strings.calendarSubtitle, Icons.Default.DateRange, onOpenCalendar, "more_calendar") }
             item { MoreHubRow(stringResource(R.string.title_aqi), "US/EU AQI, pollutants & best outdoor hours", Icons.Default.Air, onOpenAqi, "more_aqi") }
             item { MoreHubRow(strings.starMapTitle, "Sun path, moon phase, stars, planets & meteor showers", Icons.Default.NightsStay, onOpenAstronomy, "more_astronomy") }
 
-            item { HubCategoryLabel("Emergency & Official Systems") }
-            item { MoreHubRow("Disaster & Emergency Tips (All 16 Disasters)", "Before/During/After survival guides, 72h Go-Bag & Offline SOS Whistle", Icons.Default.HealthAndSafety, onOpenDisasterTips, "more_disaster_tips") }
-            item { MoreHubRow("Emergency & Local Numbers", "34 countries, 95+ verified numbers, ICE card & GPS SOS share", Icons.Default.LocalHospital, onOpenEmergencyNumbers, "more_emergency") }
+            item { HubCategoryLabel(strings.emergencySystemsCategory) }
+            item { MoreHubRow(strings.disasterTipsTitle, strings.disasterTipsSubtitle, Icons.Default.HealthAndSafety, onOpenDisasterTips, "more_disaster_tips") }
+            item { MoreHubRow(strings.emergencyNumbersTitle, "34 countries, Bomb Squad, Poison Control, Hospital/Doctor contacts & GPS SOS", Icons.Default.LocalHospital, onOpenEmergencyNumbers, "more_emergency") }
             item { MoreHubRow(stringResource(R.string.title_disasters), "Earthquakes, tsunamis, GloFAS floods, wildfires & volcanoes", Icons.Default.Public, onOpenDisasters, "more_disasters") }
             item { MoreHubRow("Marine & Tide Status", "Waves, swell height/period, SST & tide station status", Icons.Default.Waves, onOpenMarine, "more_marine") }
             item { MoreHubRow("Aviation Weather (METAR/TAF)", "Search global airports by IATA/ICAO (DAC, VGHS, DEL, HND)", Icons.Default.FlightTakeoff, onOpenAviation, "more_aviation") }
@@ -107,7 +107,7 @@ fun MoreHubScreen(
             item { HubCategoryLabel("Places, Data & App Controls") }
             item {
                 MoreHubRow(
-                    title = "All API & Provider Input Manager",
+                    title = strings.apiManagerTitle,
                     subtitle = "Weather, maps, layers, disaster, alerts, astronomy, AI, wallpaper, sound & news",
                     icon = Icons.Default.Tune,
                     onClick = onOpenApiManager,

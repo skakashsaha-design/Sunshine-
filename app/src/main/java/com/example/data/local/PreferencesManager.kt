@@ -6,6 +6,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.*
 import com.example.ui.theme.ThemeAppearance
 import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -18,6 +19,12 @@ class PreferencesManager(private val context: Context) {
 
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
     private val emergencyProfileAdapter = moshi.adapter(EmergencyProfile::class.java)
+    private val mapLayerListAdapter = moshi.adapter<List<CustomMapLayerAddon>>(
+        Types.newParameterizedType(List::class.java, CustomMapLayerAddon::class.java)
+    )
+    private val customEventListAdapter = moshi.adapter<List<CustomCalendarEvent>>(
+        Types.newParameterizedType(List::class.java, CustomCalendarEvent::class.java)
+    )
 
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
@@ -54,6 +61,7 @@ class PreferencesManager(private val context: Context) {
         val NOTIF_ASTRO = booleanPreferencesKey("notif_astro")
         val NOTIF_MIN_SEV = intPreferencesKey("notif_min_sev")
         val NOTIF_RADIUS = intPreferencesKey("notif_radius")
+        val NOTIF_ONGOING = booleanPreferencesKey("notif_ongoing")
 
         val AMBIENT_SOUND = stringPreferencesKey("ambient_sound")
         val AMBIENT_VOLUME = floatPreferencesKey("ambient_volume")
@@ -108,6 +116,9 @@ class PreferencesManager(private val context: Context) {
         val ENABLED_CALENDAR_CATEGORIES = stringSetPreferencesKey("enabled_calendar_categories")
         val GARDEN_WATERING_REMINDER = booleanPreferencesKey("garden_watering_reminder")
         val GARDEN_PLANTING_REMINDER = booleanPreferencesKey("garden_planting_reminder")
+        val CUSTOM_MAP_LAYERS_JSON = stringPreferencesKey("custom_map_layers_json")
+        val CUSTOM_CALENDAR_EVENTS_JSON = stringPreferencesKey("custom_calendar_events_json")
+        val CALENDAR_EVENT_REMINDERS = stringSetPreferencesKey("calendar_event_reminders")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data
@@ -149,7 +160,8 @@ class PreferencesManager(private val context: Context) {
                     worldwideAlertsEnabled = p[Keys.NOTIF_WORLDWIDE] ?: true,
                     astronomyRemindersEnabled = p[Keys.NOTIF_ASTRO] ?: true,
                     minSeverityRank = p[Keys.NOTIF_MIN_SEV] ?: 1,
-                    disasterRadiusKm = p[Keys.NOTIF_RADIUS] ?: 500
+                    disasterRadiusKm = p[Keys.NOTIF_RADIUS] ?: 500,
+                    ongoingWeatherNotification = p[Keys.NOTIF_ONGOING] ?: false
                 ),
                 ambientSound = enumValueOrDefault(p[Keys.AMBIENT_SOUND], AmbientSoundType.NONE),
                 ambientVolume = p[Keys.AMBIENT_VOLUME] ?: 0.45f,
@@ -208,7 +220,14 @@ class PreferencesManager(private val context: Context) {
                     runCatching { enumValueOf<CalendarEventCategory>(raw) }.getOrNull()
                 }?.toSet()?.takeIf { it.isNotEmpty() } ?: CalendarEventCategory.entries.toSet(),
                 gardenWateringReminderEnabled = p[Keys.GARDEN_WATERING_REMINDER] ?: false,
-                gardenPlantingReminderEnabled = p[Keys.GARDEN_PLANTING_REMINDER] ?: false
+                gardenPlantingReminderEnabled = p[Keys.GARDEN_PLANTING_REMINDER] ?: false,
+                customMapLayers = p[Keys.CUSTOM_MAP_LAYERS_JSON]?.let { raw ->
+                    runCatching { mapLayerListAdapter.fromJson(raw) }.getOrNull()
+                } ?: emptyList(),
+                customCalendarEvents = p[Keys.CUSTOM_CALENDAR_EVENTS_JSON]?.let { raw ->
+                    runCatching { customEventListAdapter.fromJson(raw) }.getOrNull()
+                } ?: emptyList(),
+                calendarEventReminderIds = p[Keys.CALENDAR_EVENT_REMINDERS] ?: emptySet()
             )
         }
 
@@ -261,6 +280,7 @@ class PreferencesManager(private val context: Context) {
         it[Keys.NOTIF_ASTRO] = s.astronomyRemindersEnabled
         it[Keys.NOTIF_MIN_SEV] = s.minSeverityRank
         it[Keys.NOTIF_RADIUS] = s.disasterRadiusKm
+        it[Keys.NOTIF_ONGOING] = s.ongoingWeatherNotification
     }
 
     suspend fun updateAmbientSettings(sound: AmbientSoundType, volume: Float, timerMin: Int) = edit {
@@ -345,6 +365,20 @@ class PreferencesManager(private val context: Context) {
     suspend fun updateGardenReminders(watering: Boolean, planting: Boolean) = edit {
         it[Keys.GARDEN_WATERING_REMINDER] = watering
         it[Keys.GARDEN_PLANTING_REMINDER] = planting
+    }
+
+    suspend fun updateCustomMapLayers(layers: List<CustomMapLayerAddon>) = edit {
+        it[Keys.CUSTOM_MAP_LAYERS_JSON] = mapLayerListAdapter.toJson(layers)
+    }
+
+    suspend fun updateCustomCalendarEvents(events: List<CustomCalendarEvent>) = edit {
+        it[Keys.CUSTOM_CALENDAR_EVENTS_JSON] = customEventListAdapter.toJson(events)
+    }
+
+    suspend fun toggleCalendarEventReminder(eventId: String, enabled: Boolean) = edit { prefs ->
+        val cur = prefs[Keys.CALENDAR_EVENT_REMINDERS]?.toMutableSet() ?: mutableSetOf()
+        if (enabled) cur.add(eventId) else cur.remove(eventId)
+        prefs[Keys.CALENDAR_EVENT_REMINDERS] = cur
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {

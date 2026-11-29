@@ -25,7 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -74,6 +77,17 @@ private const val GOOGLE_DARK_STYLE_JSON = """
 ]
 """
 
+private const val GOOGLE_MONOCHROME_STYLE_JSON = """
+[
+  {"stylers":[{"saturation":-100},{"contrast":18}]},
+  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#d4d4d8"}]},
+  {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#fafafa"}]},
+  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#ffffff"}]},
+  {"elementType":"labels.text.fill","stylers":[{"color":"#18181b"}]},
+  {"elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]}
+]
+"""
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MapScreen(
@@ -92,6 +106,7 @@ fun MapScreen(
     onOpenLocations: () -> Unit,
     aqiState: UiState<AirQualityData> = UiState.Idle,
     onUpdateMapDefaults: (MapBaseLayer, MapWeatherLayer, Float) -> Unit = { _, _, _ -> },
+    onUpdateCustomMapLayers: (List<CustomMapLayerAddon>) -> Unit = {},
     lowRamMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -138,6 +153,10 @@ fun MapScreen(
     }
     var showDisasters by remember { mutableStateOf(true) }
     var showLayerSheet by remember { mutableStateOf(false) }
+    var showAddLayerDialog by remember { mutableStateOf(false) }
+    var newAddonName by remember { mutableStateOf("") }
+    var newAddonUrl by remember { mutableStateOf("") }
+    var newAddonKey by remember { mutableStateOf("") }
 
     var radarFrameIndex by remember { mutableIntStateOf(0) }
     var isRadarPlaying by remember { mutableStateOf(false) }
@@ -174,10 +193,17 @@ fun MapScreen(
     val keys = prefs.personalKeys
     val customOverlayUrl = keys.customMapOverlayTileUrl.trim()
     val customBaseUrl = keys.customMapBaseTileUrl.trim()
+    val enabledAddonLayers = remember(prefs.customMapLayers) {
+        prefs.customMapLayers.filter { it.enabled && it.tileUrl.isNotBlank() }
+    }
     val overlayOpacity = localOpacity
+    val bwColorFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
 
     val quickLayers = remember(customOverlayUrl) {
         buildList {
+            add(MapWeatherLayer.BUILTIN_WEATHER)
             add(MapWeatherLayer.RADAR_RAIN)
             add(MapWeatherLayer.SATELLITE_IR)
             add(MapWeatherLayer.TEMPERATURE)
@@ -206,9 +232,11 @@ fun MapScreen(
                     MapBaseLayer.TERRAIN, MapBaseLayer.TOPOGRAPHIC -> MapType.TERRAIN
                     else -> MapType.NORMAL
                 }
-                val style = if (baseLayer == MapBaseLayer.DARK) {
-                    runCatching { MapStyleOptions(GOOGLE_DARK_STYLE_JSON) }.getOrNull()
-                } else null
+                val style = when (baseLayer) {
+                    MapBaseLayer.DARK -> runCatching { MapStyleOptions(GOOGLE_DARK_STYLE_JSON) }.getOrNull()
+                    MapBaseLayer.MONOCHROME_BW -> runCatching { MapStyleOptions(GOOGLE_MONOCHROME_STYLE_JSON) }.getOrNull()
+                    else -> null
+                }
                 MapProperties(mapType = type, mapStyleOptions = style)
             }
 
@@ -229,7 +257,8 @@ fun MapScreen(
                     onInspectPoint(latLng.latitude, latLng.longitude)
                 }
             ) {
-                val isRainOrSatOverlay = weatherLayer == MapWeatherLayer.RADAR_RAIN ||
+                val isRainOrSatOverlay = weatherLayer == MapWeatherLayer.BUILTIN_WEATHER ||
+                    weatherLayer == MapWeatherLayer.RADAR_RAIN ||
                     weatherLayer == MapWeatherLayer.RADAR_SNOW ||
                     weatherLayer == MapWeatherLayer.SATELLITE_IR
 
@@ -272,6 +301,21 @@ fun MapScreen(
                         TileOverlay(
                             tileProvider = urlTileProvider,
                             transparency = (1f - overlayOpacity).coerceIn(0f, 0.85f)
+                        )
+                    }
+                }
+
+                enabledAddonLayers.forEach { addon ->
+                    key(addon.id, addon.tileUrl, addon.apiKey, addon.opacity) {
+                        val addonTileProvider = remember(addon.tileUrl, addon.apiKey) {
+                            object : UrlTileProvider(256, 256) {
+                                override fun getTileUrl(x: Int, y: Int, z: Int): URL? =
+                                    runCatching { URL(resolveXyzTemplate(addon.tileUrl.trim(), z, x, y, addon.apiKey)) }.getOrNull()
+                            }
+                        }
+                        TileOverlay(
+                            tileProvider = addonTileProvider,
+                            transparency = (1f - addon.opacity).coerceIn(0f, 0.85f)
                         )
                     }
                 }
@@ -379,10 +423,18 @@ fun MapScreen(
                 @Suppress("UNUSED_VARIABLE")
                 val rev = tileRevision
 
+                val isMonochromeBw = baseLayer == MapBaseLayer.MONOCHROME_BW
+
                 drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(Color(0xFF071222), Color(0xFF0B1C34), Color(0xFF091426))
-                    )
+                    brush = if (isMonochromeBw) {
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFF4F4F5), Color(0xFFE4E4E7), Color(0xFFF4F4F5))
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF071222), Color(0xFF0B1C34), Color(0xFF091426))
+                        )
+                    }
                 )
 
                 for (txRaw in minTx..maxTx) {
@@ -404,15 +456,33 @@ fun MapScreen(
                             drawImage(
                                 image = bmp.asImageBitmap(),
                                 dstOffset = IntOffset(left, top),
-                                dstSize = IntSize(257, 257)
+                                dstSize = IntSize(257, 257),
+                                colorFilter = if (isMonochromeBw) bwColorFilter else null
                             )
                         } else {
+                            // Crisp offline cartographic graticule while tile loads or in built-in B&W mode
                             drawRect(
-                                color = Color(0x1638BDF8),
+                                color = if (isMonochromeBw) Color(0x3318181B) else Color(0x1638BDF8),
                                 topLeft = Offset(left.toFloat(), top.toFloat()),
                                 size = androidx.compose.ui.geometry.Size(256f, 256f),
-                                style = Stroke(width = 1f)
+                                style = Stroke(width = if (isMonochromeBw) 1.4f else 1f)
                             )
+                            if (isMonochromeBw) {
+                                val midX = left + 128f
+                                val midY = top + 128f
+                                drawLine(
+                                    color = Color(0x1F18181B),
+                                    start = Offset(midX, top.toFloat()),
+                                    end = Offset(midX, top + 256f),
+                                    strokeWidth = 0.8f
+                                )
+                                drawLine(
+                                    color = Color(0x1F18181B),
+                                    start = Offset(left.toFloat(), midY),
+                                    end = Offset(left + 256f, midY),
+                                    strokeWidth = 0.8f
+                                )
+                            }
                             if (pendingLoads.add(baseUrl)) {
                                 scope.launch {
                                     val bytes = networkClient.getBytes(baseUrl)
@@ -450,7 +520,8 @@ fun MapScreen(
 
                         val showCustomOverlay = weatherLayer == MapWeatherLayer.CUSTOM_OVERLAY && customOverlayUrl.isNotBlank()
                         val showRadarOrSat = (
-                            weatherLayer == MapWeatherLayer.RADAR_RAIN ||
+                            weatherLayer == MapWeatherLayer.BUILTIN_WEATHER ||
+                                weatherLayer == MapWeatherLayer.RADAR_RAIN ||
                                 weatherLayer == MapWeatherLayer.RADAR_SNOW ||
                                 weatherLayer == MapWeatherLayer.SATELLITE_IR
                             ) && activeTimelineFrames.isNotEmpty()
@@ -481,6 +552,29 @@ fun MapScreen(
                                         tileRevision++
                                     }
                                     pendingLoads.remove(radarUrl)
+                                }
+                            }
+                        }
+
+                        enabledAddonLayers.forEach { addon ->
+                            val addonUrl = resolveXyzTemplate(addon.tileUrl.trim(), zoom, tx, ty, addon.apiKey)
+                            val aBmp = TileBitmapCache.cache.get(addonUrl)
+                            if (aBmp != null) {
+                                drawImage(
+                                    image = aBmp.asImageBitmap(),
+                                    dstOffset = IntOffset(left, top),
+                                    dstSize = IntSize(257, 257),
+                                    alpha = addon.opacity.coerceIn(0.15f, 1f)
+                                )
+                            } else if (pendingLoads.add(addonUrl)) {
+                                scope.launch {
+                                    val bytes = networkClient.getBytes(addonUrl)
+                                    val decoded = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                                    if (decoded != null) {
+                                        TileBitmapCache.cache.put(addonUrl, decoded)
+                                        tileRevision++
+                                    }
+                                    pendingLoads.remove(addonUrl)
                                 }
                             }
                         }
@@ -525,6 +619,73 @@ fun MapScreen(
                         path = nightPath,
                         color = Color(0xFF020617).copy(alpha = (0.55f * overlayOpacity).coerceIn(0.15f, 0.72f))
                     )
+                } else if (weatherLayer == MapWeatherLayer.BUILTIN_WEATHER &&
+                    activeLocation != null &&
+                    currentWeather != null
+                ) {
+                    // Built-in composite weather layer (Isobars + Cloud/Rain/Temp cells + Wind flow)
+                    val (ax, ay) = GeoUtils.latLonToTileDouble(activeLocation.latitude, activeLocation.longitude, zoom)
+                    val sx = w / 2f + ((ax - cxTile) * 256.0).toFloat()
+                    val sy = h / 2f + ((ay - cyTile) * 256.0).toFloat()
+                    val precipVal = currentWeather.precipitationMm ?: 0.0
+                    val cloudVal = currentWeather.cloudCoverPercent ?: 35
+                    val primaryTint = when {
+                        precipVal >= 1.5 -> SkyCyan
+                        cloudVal >= 65 -> Color(0xFF38BDF8)
+                        currentWeather.temperatureC >= 32.0 -> SeverityHigh
+                        else -> SkyAmber
+                    }
+                    val outerRadius = minOf(w, h) * 0.48f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                primaryTint.copy(alpha = (0.42f * overlayOpacity).coerceIn(0.10f, 0.58f)),
+                                SkyCyan.copy(alpha = (0.18f * overlayOpacity).coerceIn(0.04f, 0.30f)),
+                                Color.Transparent
+                            ),
+                            center = Offset(sx, sy),
+                            radius = outerRadius
+                        ),
+                        radius = outerRadius,
+                        center = Offset(sx, sy)
+                    )
+                    // Isobar concentric atmospheric pressure rings
+                    val isobarColor = if (isMonochromeBw) Color(0xFF09090B) else Color(0xFF7DD3FC)
+                    val isobarDash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                    listOf(0.24f, 0.42f, 0.62f).forEach { factor ->
+                        drawCircle(
+                            color = isobarColor.copy(alpha = (0.36f * overlayOpacity).coerceIn(0.10f, 0.55f)),
+                            radius = minOf(w, h) * factor,
+                            center = Offset(sx, sy),
+                            style = Stroke(width = 1.8f, pathEffect = isobarDash)
+                        )
+                    }
+                    // Built-in Wind Flow Vectors across map grid
+                    val deg = (currentWeather.windDirectionDeg ?: 0).toDouble()
+                    val rad = Math.toRadians(deg)
+                    val arrowColor = if (isMonochromeBw) Color(0xFF0284C7) else Color(0xFF38BDF8)
+                    for (gx in -2..2) {
+                        for (gy in -2..2) {
+                            val px = sx + gx * 90f
+                            val py = sy + gy * 90f
+                            if (px in 0f..w && py in 0f..h) {
+                                val dx = (sin(rad) * 28f).toFloat()
+                                val dy = (-cos(rad) * 28f).toFloat()
+                                drawLine(
+                                    color = arrowColor.copy(alpha = overlayOpacity),
+                                    start = Offset(px - dx * 0.4f, py - dy * 0.4f),
+                                    end = Offset(px + dx * 0.6f, py + dy * 0.6f),
+                                    strokeWidth = 3.2f,
+                                    cap = StrokeCap.Round
+                                )
+                                drawCircle(
+                                    color = arrowColor.copy(alpha = overlayOpacity),
+                                    radius = 3.8f,
+                                    center = Offset(px + dx * 0.6f, py + dy * 0.6f)
+                                )
+                            }
+                        }
+                    }
                 } else if (weatherLayer != MapWeatherLayer.NONE &&
                     weatherLayer != MapWeatherLayer.RADAR_RAIN &&
                     weatherLayer != MapWeatherLayer.RADAR_SNOW &&
@@ -690,11 +851,12 @@ fun MapScreen(
                 }
             }
 
-            // Quick Base Mode Pills (Standard / Satellite / Terrain / Dark) + Live Telemetry Readout
+            // Quick Base Mode Pills (Standard / B&W Map / Satellite / Terrain / Dark) + Live Telemetry Readout
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(
                     listOf(
                         MapBaseLayer.STANDARD,
+                        MapBaseLayer.MONOCHROME_BW,
                         MapBaseLayer.SATELLITE,
                         MapBaseLayer.TERRAIN,
                         MapBaseLayer.DARK
@@ -873,7 +1035,8 @@ fun MapScreen(
             }
 
             // RainViewer Radar & Satellite IR Timeline + Legend
-            val isRadarOrSat = weatherLayer == MapWeatherLayer.RADAR_RAIN ||
+            val isRadarOrSat = weatherLayer == MapWeatherLayer.BUILTIN_WEATHER ||
+                weatherLayer == MapWeatherLayer.RADAR_RAIN ||
                 weatherLayer == MapWeatherLayer.RADAR_SNOW ||
                 weatherLayer == MapWeatherLayer.SATELLITE_IR
 
@@ -1067,9 +1230,124 @@ fun MapScreen(
                         }
                     }
                 }
+                item {
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.mapLayerAddonsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        FilledTonalButton(
+                            onClick = { showAddLayerDialog = true },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("map_add_layer_addon_btn")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.addMapLayerButton)
+                        }
+                    }
+                }
+
+                items(prefs.customMapLayers, key = { it.id }) { addon ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth().testTag("map_addon_row_${addon.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(addon.name, fontWeight = FontWeight.SemiBold)
+                                Text(addon.tileUrl, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Switch(
+                                checked = addon.enabled,
+                                onCheckedChange = { checked ->
+                                    val updated = prefs.customMapLayers.map {
+                                        if (it.id == addon.id) it.copy(enabled = checked) else it
+                                    }
+                                    onUpdateCustomMapLayers(updated)
+                                }
+                            )
+                            IconButton(
+                                onClick = {
+                                    onUpdateCustomMapLayers(prefs.customMapLayers.filterNot { it.id == addon.id })
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove ${addon.name}")
+                            }
+                        }
+                    }
+                }
+
                 item { Spacer(Modifier.height(20.dp)) }
             }
         }
+    }
+
+    if (showAddLayerDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddLayerDialog = false },
+            title = { Text(strings.addMapLayerButton) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newAddonName,
+                        onValueChange = { newAddonName = it },
+                        label = { Text("Layer Name (e.g. OWM Temp)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("map_addon_name_input")
+                    )
+                    OutlinedTextField(
+                        value = newAddonUrl,
+                        onValueChange = { newAddonUrl = it },
+                        label = { Text("XYZ Tile URL Template") },
+                        placeholder = { Text("https://tile.openweathermap.org/map/temp_new/{z}/{x}/{y}.png?appid={apikey}") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("map_addon_url_input")
+                    )
+                    OutlinedTextField(
+                        value = newAddonKey,
+                        onValueChange = { newAddonKey = it },
+                        label = { Text("API Key (replaces {apikey}, optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("map_addon_key_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newAddonName.isNotBlank() && newAddonUrl.isNotBlank()) {
+                            val addon = CustomMapLayerAddon(
+                                id = "layer_${System.currentTimeMillis()}",
+                                name = newAddonName.trim(),
+                                tileUrl = newAddonUrl.trim(),
+                                apiKey = newAddonKey.trim(),
+                                opacity = 0.72f,
+                                enabled = true
+                            )
+                            onUpdateCustomMapLayers(prefs.customMapLayers + addon)
+                            newAddonName = ""
+                            newAddonUrl = ""
+                            newAddonKey = ""
+                            showAddLayerDialog = false
+                        }
+                    },
+                    modifier = Modifier.testTag("map_save_addon_btn")
+                ) {
+                    Text("Save Layer")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddLayerDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -1115,6 +1393,7 @@ internal fun resolveProviderTileUrl(
             val token = keys.mapApiKey.trim()
             if (token.isNotBlank()) {
                 val styleId = when (layer) {
+                    MapBaseLayer.MONOCHROME_BW -> "mapbox/light-v11"
                     MapBaseLayer.SATELLITE -> "mapbox/satellite-v9"
                     MapBaseLayer.HYBRID -> "mapbox/satellite-streets-v12"
                     MapBaseLayer.TERRAIN, MapBaseLayer.TOPOGRAPHIC -> "mapbox/outdoors-v12"
@@ -1130,6 +1409,7 @@ internal fun resolveProviderTileUrl(
             val apiKey = keys.mapApiKey.trim()
             if (apiKey.isNotBlank()) {
                 val style = when (layer) {
+                    MapBaseLayer.MONOCHROME_BW -> "lite.day"
                     MapBaseLayer.SATELLITE -> "satellite.day"
                     MapBaseLayer.HYBRID -> "hybrid.day"
                     MapBaseLayer.TERRAIN, MapBaseLayer.TOPOGRAPHIC -> "topo.day"
@@ -1154,6 +1434,7 @@ internal fun resolveProviderTileUrl(
 
 private fun defaultOpenTileUrl(layer: MapBaseLayer, z: Int, x: Int, y: Int): String = when (layer) {
     MapBaseLayer.STANDARD -> "https://tile.openstreetmap.org/$z/$x/$y.png"
+    MapBaseLayer.MONOCHROME_BW -> "https://basemaps.cartocdn.com/light_all/$z/$x/$y.png"
     MapBaseLayer.DARK -> "https://basemaps.cartocdn.com/dark_all/$z/$x/$y.png"
     MapBaseLayer.SATELLITE, MapBaseLayer.HYBRID ->
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x"
@@ -1163,6 +1444,7 @@ private fun defaultOpenTileUrl(layer: MapBaseLayer, z: Int, x: Int, y: Int): Str
 }
 
 private fun weatherLayerColor(layer: MapWeatherLayer, cur: CurrentWeather, aqi: AirQualityData?): Color = when (layer) {
+    MapWeatherLayer.BUILTIN_WEATHER -> SkyCyan
     MapWeatherLayer.TEMPERATURE, MapWeatherLayer.FEELS_LIKE ->
         if (cur.temperatureC >= 30) SeverityHigh else if (cur.temperatureC >= 18) SkyAmber else SkyCyan
     MapWeatherLayer.RAIN, MapWeatherLayer.PRECIPITATION, MapWeatherLayer.HUMIDITY, MapWeatherLayer.DEW_POINT -> SkyCyan
@@ -1184,6 +1466,11 @@ private fun layerReadingSummary(
     if (layer == MapWeatherLayer.DAY_NIGHT) return "Solar Terminator"
     if (cur == null) return null
     return when (layer) {
+        MapWeatherLayer.BUILTIN_WEATHER -> buildString {
+            append(GeoUtils.formatTemperature(cur.temperatureC, prefs.temperatureUnit))
+            cur.windSpeedKmh?.let { append(" · ").append(GeoUtils.formatWind(it, prefs.windUnit)) }
+            cur.cloudCoverPercent?.let { append(" · ").append(it).append("% clouds") }
+        }
         MapWeatherLayer.TEMPERATURE -> GeoUtils.formatTemperature(cur.temperatureC, prefs.temperatureUnit)
         MapWeatherLayer.FEELS_LIKE -> GeoUtils.formatTemperature(cur.feelsLikeC, prefs.temperatureUnit)
         MapWeatherLayer.RAIN -> GeoUtils.formatPrecipitation(cur.rainMm ?: cur.precipitationMm, prefs.precipitationUnit)

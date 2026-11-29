@@ -46,6 +46,7 @@ fun ApiProviderManagerScreen(
     onAddCustomRssFeed: (String, String) -> Unit,
     onDeleteCustomRssFeed: (String) -> Unit,
     onUpdateGardenReminders: (Boolean, Boolean) -> Unit = { _, _ -> },
+    onSaveCustomMapLayers: (List<CustomMapLayerAddon>) -> Unit = {},
     onOpenAiChat: () -> Unit,
     onOpenNewsRss: () -> Unit,
     onOpenProviderHealth: () -> Unit,
@@ -57,6 +58,10 @@ fun ApiProviderManagerScreen(
     var selectedDomain by remember { mutableStateOf(ApiManagerDomain.ALL) }
 
     var keysDraft by remember(prefs.personalKeys) { mutableStateOf(prefs.personalKeys) }
+    var customLayersDraft by remember(prefs.customMapLayers) { mutableStateOf(prefs.customMapLayers) }
+    var newAddonName by remember { mutableStateOf("") }
+    var newAddonUrl by remember { mutableStateOf("") }
+    var newAddonKey by remember { mutableStateOf("") }
     var mapBaseDraft by remember(prefs.defaultMapBaseLayer) { mutableStateOf(prefs.defaultMapBaseLayer) }
     var mapWeatherDraft by remember(prefs.defaultMapWeatherLayer) { mutableStateOf(prefs.defaultMapWeatherLayer) }
     var mapOpacityDraft by remember(prefs.mapOverlayOpacity) { mutableFloatStateOf(prefs.mapOverlayOpacity) }
@@ -70,7 +75,12 @@ fun ApiProviderManagerScreen(
     var savedToast by remember { mutableStateOf(false) }
 
     fun saveAll() {
-        onSavePersonalKeys(keysDraft)
+        val syncedKeys = if (keysDraft.personalAiKey.isConfiguredApiKey()) {
+            keysDraft.copy(personalAiEnabled = true)
+        } else keysDraft
+        keysDraft = syncedKeys
+        onSavePersonalKeys(syncedKeys)
+        onSaveCustomMapLayers(customLayersDraft)
         onUpdateMapDefaults(mapBaseDraft, mapWeatherDraft, mapOpacityDraft)
         onUpdateWallpaperConfig(
             wallpaperStaticDraft,
@@ -356,6 +366,82 @@ fun ApiProviderManagerScreen(
                                 label = "Radar Provider API Key (optional)",
                                 tag = "input_radar_api_key"
                             )
+                            HorizontalDivider()
+                            Text(strings.mapLayerAddonsTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            ManagerPasteableField(
+                                value = newAddonName,
+                                onValueChange = { newAddonName = it },
+                                label = "Add-On Layer Name",
+                                placeholder = "e.g. OpenWeather Precip",
+                                tag = "input_addon_layer_name"
+                            )
+                            ManagerPasteableField(
+                                value = newAddonUrl,
+                                onValueChange = { newAddonUrl = it },
+                                label = "Add-On XYZ Tile URL",
+                                placeholder = "https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid={apikey}",
+                                tag = "input_addon_layer_url"
+                            )
+                            ManagerPasteableField(
+                                value = newAddonKey,
+                                onValueChange = { newAddonKey = it },
+                                label = "Add-On API Key (optional)",
+                                tag = "input_addon_layer_key"
+                            )
+                            Button(
+                                onClick = {
+                                    if (newAddonName.isNotBlank() && newAddonUrl.isNotBlank()) {
+                                        val next = customLayersDraft + CustomMapLayerAddon(
+                                            id = "layer_${System.currentTimeMillis()}",
+                                            name = newAddonName.trim(),
+                                            tileUrl = newAddonUrl.trim(),
+                                            apiKey = newAddonKey.trim(),
+                                            opacity = 0.72f,
+                                            enabled = true
+                                        )
+                                        customLayersDraft = next
+                                        onSaveCustomMapLayers(next)
+                                        newAddonName = ""
+                                        newAddonUrl = ""
+                                        newAddonKey = ""
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btn_add_map_layer_addon")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.addMapLayerButton)
+                            }
+                            customLayersDraft.forEach { layer ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(layer.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(layer.tileUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    }
+                                    Switch(
+                                        checked = layer.enabled,
+                                        onCheckedChange = { checked ->
+                                            val next = customLayersDraft.map { if (it.id == layer.id) it.copy(enabled = checked) else it }
+                                            customLayersDraft = next
+                                            onSaveCustomMapLayers(next)
+                                        }
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            val next = customLayersDraft.filterNot { it.id == layer.id }
+                                            customLayersDraft = next
+                                            onSaveCustomMapLayers(next)
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove ${layer.name}")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -397,6 +483,14 @@ fun ApiProviderManagerScreen(
                             badgeText = if (prefs.notificationSettings.enabled) "Active" else "Paused",
                             badgeActive = prefs.notificationSettings.enabled
                         ) {
+                            val ns = prefs.notificationSettings
+                            ManagerToggleRow(
+                                label = strings.ongoingNotificationLabel,
+                                subtitle = "Pin live temperature & active warning in status bar",
+                                checked = ns.ongoingWeatherNotification,
+                                onCheckedChange = { onUpdateNotifications(ns.copy(ongoingWeatherNotification = it)) },
+                                tag = "api_manager_ongoing_notif"
+                            )
                             ManagerPasteableField(
                                 value = keysDraft.alertProviderName,
                                 onValueChange = { keysDraft = keysDraft.copy(alertProviderName = it) },
@@ -543,15 +637,23 @@ fun ApiProviderManagerScreen(
                             )
                             ManagerPasteableField(
                                 value = keysDraft.personalAiKey,
-                                onValueChange = { keysDraft = keysDraft.copy(personalAiKey = it) },
+                                onValueChange = {
+                                    keysDraft = keysDraft.copy(
+                                        personalAiKey = it,
+                                        personalAiEnabled = it.isConfiguredApiKey()
+                                    )
+                                },
                                 label = "Personal AI API Key (${keysDraft.aiProvider.label})",
                                 tag = "input_personal_ai_key"
                             )
                             OutlinedButton(
-                                onClick = onOpenAiChat,
+                                onClick = {
+                                    saveAll()
+                                    onOpenAiChat()
+                                },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
-                                Text("Open AI Weather & Safety Chat")
+                                Text("Save & Open AI Weather & Safety Chat")
                             }
                         }
                     }

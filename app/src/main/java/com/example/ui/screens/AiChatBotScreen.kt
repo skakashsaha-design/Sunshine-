@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -8,16 +9,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.remote.NetworkClient
 import com.example.data.remote.PersonalAiAdvisorClient
+import com.example.data.remote.isConfiguredApiKey
 import com.example.domain.calc.GeoUtils
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.UiState
 import kotlinx.coroutines.launch
@@ -26,10 +35,12 @@ import kotlin.math.roundToInt
 data class ChatMessage(
     val sender: String,
     val text: String,
-    val isUser: Boolean
+    val isUser: Boolean,
+    val isError: Boolean = false,
+    val originalPrompt: String? = null
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AiChatBotScreen(
     weatherBundle: WeatherBundle?,
@@ -37,24 +48,43 @@ fun AiChatBotScreen(
     astronomy: AstronomySnapshot?,
     prefs: UserPreferences,
     networkClient: NetworkClient,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSavePersonalKeys: (PersonalApiKeys) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val strings = LocalAppStrings.current
+    val clipboard = LocalClipboardManager.current
     val advisorClient = remember { PersonalAiAdvisorClient(networkClient) }
     val personalKeys = prefs.personalKeys
     val aqiData = (aqiState as? UiState.Success)?.data
+
+    var keysDraft by remember(personalKeys) { mutableStateOf(personalKeys) }
+    var showConfigPanel by remember { mutableStateOf(!personalKeys.personalAiKey.isConfiguredApiKey()) }
+    var testStatusMessage by remember { mutableStateOf<String?>(null) }
+    var isTestingKey by remember { mutableStateOf(false) }
+
+    val effectiveKeys = if (keysDraft.personalAiKey.isConfiguredApiKey()) {
+        keysDraft.copy(personalAiEnabled = true)
+    } else {
+        keysDraft
+    }
+    val hasActiveKey = effectiveKeys.personalAiKey.isConfiguredApiKey()
 
     var inputMessage by remember { mutableStateOf("") }
     var messages by remember {
         mutableStateOf(
             listOf(
                 ChatMessage(
-                    sender = if (personalKeys.personalAiEnabled && personalKeys.personalAiKey.isNotBlank()) {
-                        "SkyPulse · ${personalKeys.aiProvider.label}"
+                    sender = if (hasActiveKey) {
+                        "SkyPulse · ${effectiveKeys.aiProvider.label}"
                     } else {
                         "SkyPulse Safety Advisor"
                     },
-                    text = "Ask me what to wear today, how much water to drink, which foods to eat or avoid, storm/AQI risks, or tonight's moon & stargazing window.",
+                    text = if (hasActiveKey) {
+                        "Connected to ${effectiveKeys.aiProvider.label} (${effectiveKeys.personalAiModel.ifBlank { effectiveKeys.aiProvider.defaultModel }}). Ask anything about today's weather, outfits, hydration, foods or storms."
+                    } else {
+                        "Ask me what to wear today, how much water to drink, which foods to eat or avoid, storm/AQI risks, or tonight's moon & stargazing window. Tap the key icon above to connect your own ChatGPT, Gemini, OpenRouter, Groq, Claude or DeepSeek API key."
+                    },
                     isUser = false
                 )
             )
@@ -70,54 +100,80 @@ fun AiChatBotScreen(
         "Tonight's moon & stars"
     )
 
+    fun buildContextSummary(): String {
+        val cur = weatherBundle?.current
+        val aiAnalysis = weatherBundle?.todayAiAnalysis
+        return buildString {
+            append("City: ${weatherBundle?.location?.name ?: "Unknown"}. ")
+            if (cur != null) {
+                append("Temp: ${GeoUtils.formatTemperature(cur.temperatureC, prefs.temperatureUnit)}, Feels: ${GeoUtils.formatTemperature(cur.feelsLikeC, prefs.temperatureUnit)}, ")
+                append("Condition: ${cur.conditionLabel}, Humidity: ${cur.humidityPercent ?: "--"}%, Wind: ${GeoUtils.formatWind(cur.windSpeedKmh, prefs.windUnit)}, ")
+                append("UV: ${cur.uvIndex ?: "--"}, Rain Prob: ${cur.rainProbabilityPercent ?: "--"}%. ")
+            }
+            if (aqiData?.usAqi != null) {
+                append("US AQI: ${aqiData.usAqi} (${aqiData.category.label}). ")
+            }
+            if (aiAnalysis != null) {
+                append("Guidance summary: ${aiAnalysis.wardrobeAndHealthTips.joinToString(" | ")}. ")
+            }
+            if (astronomy != null) {
+                append("Moon: ${astronomy.moon.phaseType.label} (${astronomy.moon.illuminationPercent.roundToInt()}%), Stargazing ${astronomy.stargazingScore}/100.")
+            }
+        }
+    }
+
     fun sendQuestion(rawText: String) {
         val text = rawText.trim()
         if (text.isBlank() || isThinking) return
-        val historySnapshot = messages.map { (if (it.isUser) "User" else "Assistant") to it.text }
+        val historySnapshot = messages
+            .filter { !it.isError }
+            .map { (if (it.isUser) "User" else "Assistant") to it.text }
         messages = messages + ChatMessage("You", text, true)
         inputMessage = ""
         isThinking = true
 
         scope.launch {
-            val cur = weatherBundle?.current
-            val aiAnalysis = weatherBundle?.todayAiAnalysis
-            val contextSummary = buildString {
-                append("City: ${weatherBundle?.location?.name ?: "Unknown"}. ")
-                if (cur != null) {
-                    append("Temp: ${GeoUtils.formatTemperature(cur.temperatureC, prefs.temperatureUnit)}, Feels: ${GeoUtils.formatTemperature(cur.feelsLikeC, prefs.temperatureUnit)}, ")
-                    append("Condition: ${cur.conditionLabel}, Humidity: ${cur.humidityPercent ?: "--"}%, Wind: ${GeoUtils.formatWind(cur.windSpeedKmh, prefs.windUnit)}, ")
-                    append("UV: ${cur.uvIndex ?: "--"}, Rain Prob: ${cur.rainProbabilityPercent ?: "--"}%. ")
+            val active = if (keysDraft.personalAiKey.isConfiguredApiKey()) {
+                val synced = keysDraft.copy(personalAiEnabled = true)
+                if (synced != prefs.personalKeys) {
+                    onSavePersonalKeys(synced)
                 }
-                if (aqiData?.usAqi != null) {
-                    append("US AQI: ${aqiData.usAqi} (${aqiData.category.label}). ")
-                }
-                if (aiAnalysis != null) {
-                    append("Guidance summary: ${aiAnalysis.wardrobeAndHealthTips.joinToString(" | ")}. ")
-                }
-                if (astronomy != null) {
-                    append("Moon: ${astronomy.moon.phaseType.label} (${astronomy.moon.illuminationPercent.roundToInt()}%), Stargazing ${astronomy.stargazingScore}/100.")
-                }
-            }
-
-            val aiRes = if (personalKeys.personalAiEnabled && personalKeys.personalAiKey.isNotBlank()) {
-                advisorClient.generateChatReply(personalKeys, contextSummary, historySnapshot, text)
-            } else null
-
-            val replySender = if (aiRes?.isSuccess == true) {
-                "AI · ${personalKeys.aiProvider.label}"
+                synced
             } else {
-                "SkyPulse Advisor"
+                keysDraft
             }
 
-            val replyText = aiRes?.getOrNull() ?: buildDeterministicAdvisorReply(
-                question = text,
-                weatherBundle = weatherBundle,
-                aqiData = aqiData,
-                astronomy = astronomy,
-                prefs = prefs
-            )
-
-            messages = messages + ChatMessage(replySender, replyText, false)
+            if (active.personalAiKey.isConfiguredApiKey()) {
+                val aiRes = advisorClient.generateChatReply(active, buildContextSummary(), historySnapshot, text)
+                if (aiRes.isSuccess) {
+                    messages = messages + ChatMessage(
+                        sender = "AI · ${active.aiProvider.label}",
+                        text = aiRes.getOrThrow(),
+                        isUser = false
+                    )
+                } else {
+                    val errDetail = aiRes.exceptionOrNull()?.message ?: "Unknown API failure"
+                    messages = messages + ChatMessage(
+                        sender = "AI Error · ${active.aiProvider.label}",
+                        text = "Live API call failed ($errDetail). Check your ${active.aiProvider.label} API key, model ID, or network access.",
+                        isUser = false,
+                        isError = true,
+                        originalPrompt = text
+                    )
+                }
+            } else {
+                messages = messages + ChatMessage(
+                    sender = "SkyPulse Offline Advisor",
+                    text = buildDeterministicAdvisorReply(
+                        question = text,
+                        weatherBundle = weatherBundle,
+                        aqiData = aqiData,
+                        astronomy = astronomy,
+                        prefs = prefs
+                    ),
+                    isUser = false
+                )
+            }
             isThinking = false
         }
     }
@@ -127,10 +183,10 @@ fun AiChatBotScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("AI Weather & Safety Chat")
+                        Text(strings.aiChatTitle)
                         Text(
-                            text = if (personalKeys.personalAiEnabled && personalKeys.personalAiKey.isNotBlank()) {
-                                "Active: ${personalKeys.aiProvider.label}"
+                            text = if (hasActiveKey) {
+                                "Live AI: ${effectiveKeys.aiProvider.label} · ${effectiveKeys.personalAiModel.ifBlank { effectiveKeys.aiProvider.defaultModel }}"
                             } else {
                                 "Offline Meteorological & Health Advisor"
                             },
@@ -140,8 +196,20 @@ fun AiChatBotScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { showConfigPanel = !showConfigPanel },
+                        modifier = Modifier.size(48.dp).testTag("ai_chat_config_toggle")
+                    ) {
+                        Icon(
+                            Icons.Default.Key,
+                            contentDescription = "Configure AI Provider & API Key",
+                            tint = if (hasActiveKey) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             )
@@ -155,6 +223,161 @@ fun AiChatBotScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            AnimatedVisibility(visible = showConfigPanel) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 3.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .testTag("ai_chat_config_panel")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.aiConfigureProviderLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(AiProviderType.entries) { prov ->
+                                FilterChip(
+                                    selected = keysDraft.aiProvider == prov,
+                                    onClick = {
+                                        keysDraft = keysDraft.copy(
+                                            aiProvider = prov,
+                                            personalAiEndpoint = prov.defaultEndpoint,
+                                            personalAiModel = prov.defaultModel
+                                        )
+                                        testStatusMessage = null
+                                    },
+                                    label = { Text(prov.label, maxLines = 1) },
+                                    modifier = Modifier.testTag("ai_provider_chip_${prov.name.lowercase()}")
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = keysDraft.personalAiKey,
+                            onValueChange = {
+                                keysDraft = keysDraft.copy(
+                                    personalAiKey = it,
+                                    personalAiEnabled = it.isConfiguredApiKey()
+                                )
+                                testStatusMessage = null
+                            },
+                            label = { Text("${keysDraft.aiProvider.label} API Key") },
+                            singleLine = true,
+                            trailingIcon = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            val clip = clipboard.getText()?.text?.trim().orEmpty()
+                                            if (clip.isNotBlank()) {
+                                                keysDraft = keysDraft.copy(
+                                                    personalAiKey = clip,
+                                                    personalAiEnabled = clip.isConfiguredApiKey()
+                                                )
+                                                testStatusMessage = null
+                                            }
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.ContentPaste, contentDescription = "Paste API Key")
+                                    }
+                                    if (keysDraft.personalAiKey.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = {
+                                                keysDraft = keysDraft.copy(personalAiKey = "", personalAiEnabled = false)
+                                                testStatusMessage = null
+                                            },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear Key")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("ai_chat_key_input")
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = keysDraft.personalAiModel.ifBlank { keysDraft.aiProvider.defaultModel },
+                                onValueChange = { keysDraft = keysDraft.copy(personalAiModel = it) },
+                                label = { Text("Model ID") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = keysDraft.personalAiEndpoint.ifBlank { keysDraft.aiProvider.defaultEndpoint },
+                                onValueChange = { keysDraft = keysDraft.copy(personalAiEndpoint = it) },
+                                label = { Text("Endpoint URL") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val saved = keysDraft.copy(
+                                        personalAiKey = keysDraft.personalAiKey.trim(),
+                                        personalAiEnabled = keysDraft.personalAiKey.isConfiguredApiKey()
+                                    )
+                                    keysDraft = saved
+                                    onSavePersonalKeys(saved)
+                                    testStatusMessage = if (saved.personalAiEnabled) {
+                                        "Saved ${saved.aiProvider.label} key ✓"
+                                    } else {
+                                        "Cleared personal key — offline mode active"
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("ai_chat_save_key")
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Save Key")
+                            }
+                            OutlinedButton(
+                                enabled = keysDraft.personalAiKey.isConfiguredApiKey() && !isTestingKey,
+                                onClick = {
+                                    scope.launch {
+                                        isTestingKey = true
+                                        val clean = keysDraft.copy(
+                                            personalAiKey = keysDraft.personalAiKey.trim(),
+                                            personalAiEnabled = true
+                                        )
+                                        onSavePersonalKeys(clean)
+                                        val res = advisorClient.testConnection(clean)
+                                        testStatusMessage = res.fold(
+                                            onSuccess = { reply -> "Connected ✓ (${clean.aiProvider.label}): ${reply.take(60)}" },
+                                            onFailure = { err -> "Test Failed: ${err.message ?: "Error"}" }
+                                        )
+                                        isTestingKey = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("ai_chat_test_key")
+                            ) {
+                                Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isTestingKey) "Testing..." else strings.aiTestConnectionButton)
+                            }
+                        }
+                        if (!testStatusMessage.isNullOrBlank()) {
+                            Text(
+                                text = testStatusMessage!!,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (testStatusMessage!!.startsWith("Test Failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -169,14 +392,39 @@ fun AiChatBotScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = if (msg.isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (msg.isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = when {
+                                msg.isError -> MaterialTheme.colorScheme.errorContainer
+                                msg.isUser -> MaterialTheme.colorScheme.primaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = when {
+                                msg.isError -> MaterialTheme.colorScheme.onErrorContainer
+                                msg.isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             tonalElevation = 2.dp,
-                            modifier = Modifier.widthIn(max = 310.dp)
+                            modifier = Modifier.widthIn(max = 320.dp)
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(msg.sender, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 Text(msg.text, style = MaterialTheme.typography.bodyMedium)
+                                if (msg.isError && !msg.originalPrompt.isNullOrBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            val fallback = buildDeterministicAdvisorReply(
+                                                question = msg.originalPrompt,
+                                                weatherBundle = weatherBundle,
+                                                aqiData = aqiData,
+                                                astronomy = astronomy,
+                                                prefs = prefs
+                                            )
+                                            messages = messages + ChatMessage("SkyPulse Offline Advisor", fallback, false)
+                                        },
+                                        modifier = Modifier.testTag("ai_chat_offline_fallback_btn")
+                                    ) {
+                                        Text("Use Offline Answer Instead")
+                                    }
+                                }
                             }
                         }
                     }
@@ -188,7 +436,11 @@ fun AiChatBotScreen(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             tonalElevation = 1.dp
                         ) {
-                            Text("Analyzing telemetry...", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                text = if (hasActiveKey) "Contacting ${effectiveKeys.aiProvider.label}..." else "Analyzing telemetry...",
+                                modifier = Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                 }

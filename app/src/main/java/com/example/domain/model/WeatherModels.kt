@@ -322,9 +322,24 @@ data class LifestyleSafetyIndex(
     val actionTip: String
 )
 
+enum class SafetyDecisionLevel(val labelEn: String) {
+    GO("Safe / Go"),
+    CAUTION("Caution"),
+    AVOID("Avoid / Stay In")
+}
+
+data class ActivityVerdict(
+    val id: String,
+    val title: String,
+    val verdict: SafetyDecisionLevel,
+    val verdictLabel: String,
+    val reason: String
+)
+
 data class LifestyleSafetyReport(
     val locationName: String,
     val overallReadinessLabel: String,
     val hydrationLitersRecommended: Double,
-    val items: List<LifestyleSafetyIndex>
+    val items: List<LifestyleSafetyIndex>,
+    val activityVerdicts: List<ActivityVerdict> = emptyList()
 )

@@ -111,6 +111,7 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
     val lifestyleSafetyReport by viewModel.lifestyleSafetyReport.collectAsStateWithLifecycle()
     val gardenAdvice by viewModel.gardenAdvice.collectAsStateWithLifecycle()
     val astronomyExploreEpochMs by viewModel.astronomyExploreEpochMs.collectAsStateWithLifecycle()
+    var plannedEventIsoDate by remember { mutableStateOf<String?>(null) }
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -263,7 +264,8 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onOpenLocations = { navController.navigate(Routes.LOCATIONS) },
                                     lowRamMode = runtimePerf.isLowRamActive,
                                     aqiState = aqiState,
-                                    onUpdateMapDefaults = { base, layer, op -> viewModel.updateMapDefaults(base, layer, op) }
+                                    onUpdateMapDefaults = { base, layer, op -> viewModel.updateMapDefaults(base, layer, op) },
+                                    onUpdateCustomMapLayers = { viewModel.updateCustomMapLayers(it) }
                                 )
                             }
 
@@ -336,6 +338,7 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onAddCustomRssFeed = { title, url -> viewModel.addCustomRssFeed(title, url) },
                                     onDeleteCustomRssFeed = { viewModel.deleteCustomRssFeed(it) },
                                     onUpdateGardenReminders = { w, p -> viewModel.updateGardenReminders(w, p) },
+                                    onSaveCustomMapLayers = { viewModel.updateCustomMapLayers(it) },
                                     onOpenAiChat = { navController.navigate(Routes.AI_CHAT) },
                                     onOpenNewsRss = { navController.navigate(Routes.NEWS_RSS) },
                                     onOpenProviderHealth = { navController.navigate(Routes.PROVIDERS) },
@@ -350,7 +353,8 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     astronomy = astronomy,
                                     prefs = prefs,
                                     networkClient = viewModel.container.networkClient,
-                                    onBack = { navController.popBackStack() }
+                                    onBack = { navController.popBackStack() },
+                                    onSavePersonalKeys = { viewModel.updatePersonalKeys(it) }
                                 )
                             }
 
@@ -379,7 +383,8 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     evaluateDay = { day, act, win -> viewModel.evaluateTripDay(day, act, win) },
                                     onSavePlan = { title, eval -> viewModel.saveTripPlan(title, eval) },
                                     onDeletePlan = { viewModel.deleteTripPlan(it) },
-                                    onBack = { navController.popBackStack() }
+                                    onBack = { navController.popBackStack() },
+                                    initialIsoDate = plannedEventIsoDate
                                 )
                             }
 
@@ -504,7 +509,14 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     activeLocation = activeLocation,
                                     prefs = prefs,
                                     onUpdateCategories = { viewModel.updateEnabledCalendarCategories(it) },
-                                    onBack = { navController.popBackStack() }
+                                    onBack = { navController.popBackStack() },
+                                    onAddCustomEvent = { viewModel.addCustomCalendarEvent(it) },
+                                    onDeleteCustomEvent = { viewModel.deleteCustomCalendarEvent(it) },
+                                    onToggleEventReminder = { ev, enabled -> viewModel.toggleCalendarEventReminder(ev, enabled) },
+                                    onPlanEventWeather = { iso ->
+                                        plannedEventIsoDate = iso
+                                        navController.navigate(Routes.TRIP_PLANNER)
+                                    }
                                 )
                             }
 

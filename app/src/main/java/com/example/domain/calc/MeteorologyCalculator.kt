@@ -554,6 +554,66 @@ object MeteorologyCalculator {
             else -> "Moderate Weather Friction"
         }
 
+        val hasSevereAlert = alerts.any { it.severity.rank >= AlertSeverity.SEVERE.rank }
+        val hasAdvisoryAlert = alerts.isNotEmpty()
+        val goOutsideVerdict = when {
+            hasSevereAlert || cur.condition == WeatherCondition.THUNDERSTORM || wetBulb >= 30.5 || aqiVal >= 200 || (cur.windGustKmh ?: 0.0) >= 60.0 ->
+                SafetyDecisionLevel.AVOID to when {
+                    hasSevereAlert -> "Active severe alert (${alerts.first().title}) — stay indoors."
+                    cur.condition == WeatherCondition.THUNDERSTORM -> "Thunderstorm & lightning risk right now."
+                    aqiVal >= 200 -> "Very unhealthy air quality (AQI $aqiVal)."
+                    else -> "Extreme heat stress or dangerous wind gusts."
+                }
+            hasAdvisoryAlert || rainPeak >= 60 || aqiVal >= 135 || cur.feelsLikeC >= 36.0 || minVis < 2.0 ->
+                SafetyDecisionLevel.CAUTION to when {
+                    rainPeak >= 60 -> "High rain chance ($rainPeak%) — carry umbrella & footwear."
+                    aqiVal >= 135 -> "Elevated air pollution (AQI $aqiVal) — consider a mask."
+                    cur.feelsLikeC >= 36.0 -> "Feels hot (${GeoUtils.formatTemperature(cur.feelsLikeC, unit)}) — stay hydrated."
+                    else -> "Moderate weather caution — check local conditions."
+                }
+            else -> SafetyDecisionLevel.GO to "Comfortable outdoor visibility and calm local telemetry."
+        }
+
+        val driveVerdict = when {
+            roadSafety < 50 || minVis < 0.8 || (cur.windGustKmh ?: 0.0) >= 65.0 || cur.condition in setOf(WeatherCondition.HEAVY_RAIN, WeatherCondition.SLEET) ->
+                SafetyDecisionLevel.AVOID to "Hazard on roads: ${roadReasons.firstOrNull() ?: "low visibility (${String.format(java.util.Locale.US, "%.1f", minVis)} km) / slick surface"}."
+            roadSafety < 75 || rainPeak >= 50 || minVis < 3.0 ->
+                SafetyDecisionLevel.CAUTION to "Slow down & keep extra braking gap (${roadReasons.firstOrNull() ?: "wet/windy road"})."
+            else -> SafetyDecisionLevel.GO to "Clear visibility (${String.format(java.util.Locale.US, "%.1f", minVis)} km) and safe road grip."
+        }
+
+        val playVerdict = when {
+            hasSevereAlert || cur.condition in setOf(WeatherCondition.THUNDERSTORM, WeatherCondition.HEAVY_RAIN, WeatherCondition.SLEET) || (cur.uvIndex ?: 0.0) >= 10.0 || cur.feelsLikeC >= 39.0 || aqiVal >= 165 ->
+                SafetyDecisionLevel.AVOID to "Unsafe for open-field play (${if (cur.condition == WeatherCondition.THUNDERSTORM) "lightning danger" else if (aqiVal >= 165) "unhealthy AQI $aqiVal" else "heavy rain / extreme UV-heat"})."
+            rainPeak >= 45 || (cur.uvIndex ?: 0.0) >= 7.0 || cur.feelsLikeC >= 34.0 || (cur.windGustKmh ?: 0.0) >= 35.0 || aqiVal >= 110 ->
+                SafetyDecisionLevel.CAUTION to "Take water & shade breaks; watch UV (${cur.uvIndex?.roundToInt() ?: "--"}) or passing showers ($rainPeak%)."
+            else -> SafetyDecisionLevel.GO to "Great weather for sports, park play, and outdoor exercise."
+        }
+
+        val activityVerdicts = listOf(
+            ActivityVerdict(
+                id = "go_outside",
+                title = "Should I Go Outside?",
+                verdict = goOutsideVerdict.first,
+                verdictLabel = goOutsideVerdict.first.labelEn,
+                reason = goOutsideVerdict.second
+            ),
+            ActivityVerdict(
+                id = "drive",
+                title = "Should I Drive?",
+                verdict = driveVerdict.first,
+                verdictLabel = driveVerdict.first.labelEn,
+                reason = driveVerdict.second
+            ),
+            ActivityVerdict(
+                id = "play_outdoors",
+                title = "Should I Play Outdoors?",
+                verdict = playVerdict.first,
+                verdictLabel = playVerdict.first.labelEn,
+                reason = playVerdict.second
+            )
+        )
+
         return LifestyleSafetyReport(
             locationName = bundle.location.name,
             overallReadinessLabel = overall,
@@ -613,7 +673,8 @@ object MeteorologyCalculator {
                     detail = "Cloud cover $cloud% · Visibility ${String.format(java.util.Locale.US, "%.1f", cur.visibilityKm ?: 10.0)} km",
                     actionTip = if (starScore >= 75) "Clear sky window after astronomical twilight — visit Astronomy tab for planets/moon." else "Clouds or haze may obscure faint deep-sky targets."
                 )
-            )
+            ),
+            activityVerdicts = activityVerdicts
         )
     }
 }

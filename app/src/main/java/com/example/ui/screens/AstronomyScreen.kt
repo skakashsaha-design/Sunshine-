@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -12,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,9 +24,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,6 +68,7 @@ fun AstronomyScreen(
 ) {
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
+    var refreshNonce by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { onRefresh() }
 
     Scaffold(
@@ -72,6 +78,19 @@ fun AstronomyScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            onRefresh()
+                            refreshNonce++
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("astronomy_refresh_btn")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = strings.refreshLabel)
                     }
                 }
             )
@@ -89,6 +108,11 @@ fun AstronomyScreen(
         val skyMap = astronomy.skyMap
         val enabledMap = remember(reminders) { reminders.associateBy({ it.eventId }, { it.enabled }) }
         var selectedSkyObject by remember { mutableStateOf<String?>(null) }
+        var selectedCoord by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+        var showLabels by remember { mutableStateOf(true) }
+        var showConstellations by remember { mutableStateOf(true) }
+        var showGridAndEcliptic by remember { mutableStateOf(true) }
+        var nightVisionMode by remember { mutableStateOf(false) }
 
         val shimmer by if (animationLevel == AnimationLevel.OFF) {
             remember { mutableFloatStateOf(0.5f) }
@@ -227,6 +251,45 @@ fun AstronomyScreen(
                                     ) { Text("+1d") }
                                 }
 
+                                // Sky Map Interactive Layer Chips
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    item {
+                                        FilterChip(
+                                            selected = showLabels,
+                                            onClick = { showLabels = !showLabels },
+                                            label = { Text(if (isBn) "নাম" else "Labels") },
+                                            modifier = Modifier.testTag("sky_chip_labels")
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = showConstellations,
+                                            onClick = { showConstellations = !showConstellations },
+                                            label = { Text(if (isBn) "নক্ষত্রমণ্ডল" else "Constellations") },
+                                            modifier = Modifier.testTag("sky_chip_constellations")
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = showGridAndEcliptic,
+                                            onClick = { showGridAndEcliptic = !showGridAndEcliptic },
+                                            label = { Text(if (isBn) "গ্রিড ও ক্রান্তিবৃত্ত" else "Grid & Ecliptic") },
+                                            modifier = Modifier.testTag("sky_chip_grid")
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = nightVisionMode,
+                                            onClick = { nightVisionMode = !nightVisionMode },
+                                            label = { Text(if (isBn) "নাইট ভিশন" else "Night Vision") },
+                                            modifier = Modifier.testTag("sky_chip_night_vision")
+                                        )
+                                    }
+                                }
+
                                 // Circular All-Sky Star Dome Canvas
                                 Box(
                                     modifier = Modifier
@@ -237,7 +300,7 @@ fun AstronomyScreen(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .testTag("star_map_canvas")
-                                            .pointerInput(skyMap) {
+                                            .pointerInput(skyMap, moon.moonAltitudeDeg, sun.sunAltitudeDeg) {
                                                 detectTapGestures { tap ->
                                                     val w = size.width.toFloat()
                                                     val h = size.height.toFloat()
@@ -248,14 +311,44 @@ fun AstronomyScreen(
                                                     val nearestStar = starById.minByOrNull { s ->
                                                         hypot(s.normX * w - tap.x, s.normY * h - tap.y)
                                                     }
+                                                    val nearestShower = skyMap.meteorShowers.filter { it.isRadiantUp && it.isActiveNow }.minByOrNull { m ->
+                                                        hypot(m.normX * w - tap.x, m.normY * h - tap.y)
+                                                    }
+                                                    val moonDist = if (moon.moonAltitudeDeg > 0.0) {
+                                                        hypot(skyMap.moonNormX * w - tap.x, skyMap.moonNormY * h - tap.y)
+                                                    } else Float.MAX_VALUE
+                                                    val sunDist = if (sun.sunAltitudeDeg > 0.0) {
+                                                        hypot(skyMap.sunNormX * w - tap.x, skyMap.sunNormY * h - tap.y)
+                                                    } else Float.MAX_VALUE
                                                     val pDist = nearestPlanet?.let { hypot(it.normX * w - tap.x, it.normY * h - tap.y) } ?: Float.MAX_VALUE
                                                     val sDist = nearestStar?.let { hypot(it.normX * w - tap.x, it.normY * h - tap.y) } ?: Float.MAX_VALUE
-                                                    selectedSkyObject = when {
-                                                        pDist < 54f && pDist <= sDist && nearestPlanet != null ->
-                                                            "${nearestPlanet.symbol} ${nearestPlanet.name} (${nearestPlanet.nameBn}) · Alt ${String.format(Locale.US, "%.0f°", nearestPlanet.altitudeDeg)} ${nearestPlanet.directionLabel}"
-                                                        sDist < 54f && nearestStar != null ->
-                                                            "★ ${nearestStar.name} (${nearestStar.constellation}) · Mag ${nearestStar.magnitude} · Alt ${String.format(Locale.US, "%.0f°", nearestStar.altitudeDeg)}"
-                                                        else -> null
+                                                    val mDist = nearestShower?.let { hypot(it.normX * w - tap.x, it.normY * h - tap.y) } ?: Float.MAX_VALUE
+
+                                                    when {
+                                                        moonDist < 54f && moonDist <= sunDist && moonDist <= pDist -> {
+                                                            selectedCoord = skyMap.moonNormX to skyMap.moonNormY
+                                                            selectedSkyObject = "🌕 Moon · ${moon.phaseType.label} (${moon.illuminationPercent.toInt()}% lit) · Alt ${String.format(Locale.US, "%.0f°", moon.moonAltitudeDeg)}"
+                                                        }
+                                                        sunDist < 54f && sunDist <= pDist -> {
+                                                            selectedCoord = skyMap.sunNormX to skyMap.sunNormY
+                                                            selectedSkyObject = "☀️ Sun · Alt ${String.format(Locale.US, "%.0f°", sun.sunAltitudeDeg)} · Az ${String.format(Locale.US, "%.0f°", sun.sunAzimuthDeg)}"
+                                                        }
+                                                        pDist < 54f && pDist <= sDist && nearestPlanet != null -> {
+                                                            selectedCoord = nearestPlanet.normX to nearestPlanet.normY
+                                                            selectedSkyObject = "${nearestPlanet.symbol} ${nearestPlanet.name} (${nearestPlanet.nameBn}) · ${nearestPlanet.magnitudeLabel} · Alt ${String.format(Locale.US, "%.0f°", nearestPlanet.altitudeDeg)} ${nearestPlanet.directionLabel}"
+                                                        }
+                                                        mDist < 52f && nearestShower != null -> {
+                                                            selectedCoord = nearestShower.normX to nearestShower.normY
+                                                            selectedSkyObject = "☄️ ${nearestShower.name} Radiant · Peak ${nearestShower.peakDateStr} · ZHR ${nearestShower.zhrPerHour}/hr"
+                                                        }
+                                                        sDist < 54f && nearestStar != null -> {
+                                                            selectedCoord = nearestStar.normX to nearestStar.normY
+                                                            selectedSkyObject = "★ ${nearestStar.name} (${nearestStar.constellation}) · Mag ${nearestStar.magnitude} · Alt ${String.format(Locale.US, "%.0f°", nearestStar.altitudeDeg)}"
+                                                        }
+                                                        else -> {
+                                                            selectedCoord = null
+                                                            selectedSkyObject = null
+                                                        }
                                                     }
                                                 }
                                             }
@@ -263,93 +356,248 @@ fun AstronomyScreen(
                                         val cx = size.width / 2f
                                         val cy = size.height / 2f
                                         val horizonR = size.minDimension * 0.45f
+                                        val accentLine = if (nightVisionMode) Color(0xFFEF4444) else SkyCyan
 
-                                        // Deep celestial dome background
+                                        // Outer dark cosmic frame + deep celestial dome background
                                         drawCircle(
                                             brush = Brush.radialGradient(
-                                                colors = listOf(Color(0xFF0A1633), Color(0xFF040919), Color(0xFF02040D)),
+                                                colors = if (nightVisionMode) {
+                                                    listOf(Color(0xFF280508), Color(0xFF150204), Color(0xFF0A0102))
+                                                } else {
+                                                    listOf(Color(0xFF0E1F47), Color(0xFF060E24), Color(0xFF02040D))
+                                                },
                                                 center = Offset(cx, cy),
                                                 radius = horizonR * 1.12f
                                             ),
                                             radius = horizonR,
                                             center = Offset(cx, cy)
                                         )
-                                        // Altitude rings (30°, 60°, Horizon 0°)
-                                        drawCircle(Color(0x3364748B), radius = horizonR, center = Offset(cx, cy), style = Stroke(2f))
-                                        drawCircle(Color(0x2264748B), radius = horizonR * 0.66f, center = Offset(cx, cy), style = Stroke(1.2f))
-                                        drawCircle(Color(0x2264748B), radius = horizonR * 0.33f, center = Offset(cx, cy), style = Stroke(1.2f))
-                                        // N-S / E-W crosshairs
-                                        drawLine(Color(0x2264748B), Offset(cx, cy - horizonR), Offset(cx, cy + horizonR), strokeWidth = 1f)
-                                        drawLine(Color(0x2264748B), Offset(cx - horizonR, cy), Offset(cx + horizonR, cy), strokeWidth = 1f)
 
-                                        val starMap = skyMap.stars.associateBy { it.id }
+                                        // Subtle Milky Way diagonal luminous galactic band
+                                        drawLine(
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    (if (nightVisionMode) Color(0xFF7F1D1D) else Color(0xFF38BDF8)).copy(alpha = 0.08f),
+                                                    (if (nightVisionMode) Color(0xFF991B1B) else Color(0xFF818CF8)).copy(alpha = 0.11f),
+                                                    Color.Transparent
+                                                ),
+                                                start = Offset(cx - horizonR * 0.72f, cy - horizonR * 0.65f),
+                                                end = Offset(cx + horizonR * 0.72f, cy + horizonR * 0.65f)
+                                            ),
+                                            start = Offset(cx - horizonR * 0.75f, cy - horizonR * 0.68f),
+                                            end = Offset(cx + horizonR * 0.75f, cy + horizonR * 0.68f),
+                                            strokeWidth = horizonR * 0.34f,
+                                            cap = StrokeCap.Round
+                                        )
 
-                                        // Constellation Lines (only when both endpoints are above horizon)
-                                        skyMap.constellationLines.forEach { seg ->
-                                            val from = starMap[seg.fromStarId]
-                                            val to = starMap[seg.toStarId]
-                                            if (from != null && to != null && from.isVisible && to.isVisible) {
+                                        // Ambient background starfield micro-dots (deterministic positions within horizon circle)
+                                        for (idx in 0 until 52) {
+                                            val angle = ((idx * 137.508) % 360.0) * PI / 180.0
+                                            val radFrac = kotlin.math.sqrt(((idx + 0.5) / 52.0)).toFloat() * 0.96f
+                                            val bx = cx + (horizonR * radFrac * cos(angle)).toFloat()
+                                            val by = cy + (horizonR * radFrac * sin(angle)).toFloat()
+                                            val twinkle = 0.22f + 0.32f * ((0.5 + 0.5 * sin(shimmer * PI * 2.0 + idx * 0.9)).toFloat())
+                                            drawCircle(
+                                                color = if (nightVisionMode) Color(0xFFFCA5A5).copy(alpha = twinkle * 0.7f) else Color.White.copy(alpha = twinkle),
+                                                radius = if (idx % 5 == 0) 1.8f else 1.1f,
+                                                center = Offset(bx, by)
+                                            )
+                                        }
+
+                                        if (showGridAndEcliptic) {
+                                            // Altitude rings (0° Horizon, 30°, 60°) + Bezel Degree Ticks
+                                            val gridTint = if (nightVisionMode) Color(0x55EF4444) else Color(0x3864748B)
+                                            drawCircle(accentLine.copy(alpha = 0.45f), radius = horizonR, center = Offset(cx, cy), style = Stroke(2.4f))
+                                            drawCircle(gridTint, radius = horizonR * 0.66f, center = Offset(cx, cy), style = Stroke(1.2f))
+                                            drawCircle(gridTint, radius = horizonR * 0.33f, center = Offset(cx, cy), style = Stroke(1.2f))
+                                            // Azimuth tick marks every 15 degrees
+                                            for (deg in 0 until 360 step 15) {
+                                                val rad = Math.toRadians(deg.toDouble())
+                                                val isMajor = deg % 45 == 0
+                                                val innerTick = horizonR * (if (isMajor) 0.94f else 0.97f)
                                                 drawLine(
-                                                    color = SkyCyan.copy(alpha = 0.42f),
-                                                    start = Offset(from.normX * size.width, from.normY * size.height),
-                                                    end = Offset(to.normX * size.width, to.normY * size.height),
-                                                    strokeWidth = 2f
+                                                    color = accentLine.copy(alpha = if (isMajor) 0.6f else 0.3f),
+                                                    start = Offset(cx + innerTick * sin(rad).toFloat(), cy - innerTick * cos(rad).toFloat()),
+                                                    end = Offset(cx + horizonR * sin(rad).toFloat(), cy - horizonR * cos(rad).toFloat()),
+                                                    strokeWidth = if (isMajor) 2f else 1.2f
+                                                )
+                                            }
+                                            // N-S / E-W crosshairs
+                                            val crosshairDash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
+                                            drawLine(gridTint, Offset(cx, cy - horizonR), Offset(cx, cy + horizonR), strokeWidth = 1f, pathEffect = crosshairDash)
+                                            drawLine(gridTint, Offset(cx - horizonR, cy), Offset(cx + horizonR, cy), strokeWidth = 1f, pathEffect = crosshairDash)
+
+                                            // Ecliptic Plane Arc connecting visible solar system bodies
+                                            val canvasW = size.width
+                                            val canvasH = size.height
+                                            val eclipticPts = buildList {
+                                                if (sun.sunAltitudeDeg > -15.0) add(Offset(skyMap.sunNormX * canvasW, skyMap.sunNormY * canvasH))
+                                                if (moon.moonAltitudeDeg > -15.0) add(Offset(skyMap.moonNormX * canvasW, skyMap.moonNormY * canvasH))
+                                                skyMap.planets.filter { it.altitudeDeg > -10.0 }.forEach {
+                                                    add(Offset(it.normX * canvasW, it.normY * canvasH))
+                                                }
+                                            }.sortedBy { kotlin.math.atan2(it.y - cy, it.x - cx) }
+                                            if (eclipticPts.size >= 2) {
+                                                val eclPath = Path().apply {
+                                                    moveTo(eclipticPts.first().x, eclipticPts.first().y)
+                                                    eclipticPts.drop(1).forEach { lineTo(it.x, it.y) }
+                                                }
+                                                drawPath(
+                                                    path = eclPath,
+                                                    color = (if (nightVisionMode) Color(0xFFF87171) else SkyAmber).copy(alpha = 0.32f),
+                                                    style = Stroke(width = 2.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f))
                                                 )
                                             }
                                         }
 
-                                        // Visible Catalog Stars
-                                        skyMap.stars.filter { it.isVisible }.forEach { star ->
+                                        val starMap = skyMap.stars.associateBy { it.id }
+
+                                        // Constellation Lines (only when both endpoints are above horizon)
+                                        if (showConstellations) {
+                                            skyMap.constellationLines.forEach { seg ->
+                                                val from = starMap[seg.fromStarId]
+                                                val to = starMap[seg.toStarId]
+                                                if (from != null && to != null && from.isVisible && to.isVisible) {
+                                                    val p1 = Offset(from.normX * size.width, from.normY * size.height)
+                                                    val p2 = Offset(to.normX * size.width, to.normY * size.height)
+                                                    drawLine(
+                                                        color = accentLine.copy(alpha = 0.16f),
+                                                        start = p1,
+                                                        end = p2,
+                                                        strokeWidth = 6f,
+                                                        cap = StrokeCap.Round
+                                                    )
+                                                    drawLine(
+                                                        color = accentLine.copy(alpha = 0.62f),
+                                                        start = p1,
+                                                        end = p2,
+                                                        strokeWidth = 2f,
+                                                        cap = StrokeCap.Round
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                            color = if (nightVisionMode) android.graphics.Color.argb(220, 252, 165, 165)
+                                            else android.graphics.Color.argb(230, 226, 232, 240)
+                                            textSize = 23f
+                                            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                                        }
+                                        val subtleLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                            color = if (nightVisionMode) android.graphics.Color.argb(180, 248, 113, 113)
+                                            else android.graphics.Color.argb(195, 125, 211, 252)
+                                            textSize = 20f
+                                            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                                        }
+
+                                        // Visible Catalog Stars with twinkle shimmer + diffraction spikes on bright Tier-1 stars
+                                        skyMap.stars.filter { it.isVisible }.forEachIndexed { sIdx, star ->
                                             val sx = star.normX * size.width
                                             val sy = star.normY * size.height
-                                            val magRadius = (5.8 - star.magnitude).toFloat().coerceIn(2.0f, 7.5f)
+                                            val twinkleScale = 0.78f + 0.28f * (0.5f + 0.5f * sin((shimmer * PI * 2.0 + sIdx * 1.3)).toFloat())
+                                            val magRadius = (5.8 - star.magnitude).toFloat().coerceIn(2.0f, 7.6f)
+                                            val baseStarColor = if (nightVisionMode) Color(0xFFFCA5A5) else Color(star.spectralColorArgb)
                                             drawCircle(
-                                                color = Color(star.spectralColorArgb).copy(alpha = 0.25f),
-                                                radius = magRadius * 1.9f,
+                                                color = baseStarColor.copy(alpha = 0.28f * twinkleScale),
+                                                radius = magRadius * 2.1f * twinkleScale,
                                                 center = Offset(sx, sy)
                                             )
+                                            if (star.magnitude < 1.1) {
+                                                val spike = magRadius * 2.4f * twinkleScale
+                                                drawLine(
+                                                    color = baseStarColor.copy(alpha = 0.55f),
+                                                    start = Offset(sx - spike, sy),
+                                                    end = Offset(sx + spike, sy),
+                                                    strokeWidth = 1.4f
+                                                )
+                                                drawLine(
+                                                    color = baseStarColor.copy(alpha = 0.55f),
+                                                    start = Offset(sx, sy - spike),
+                                                    end = Offset(sx, sy + spike),
+                                                    strokeWidth = 1.4f
+                                                )
+                                            }
                                             drawCircle(
-                                                color = Color(star.spectralColorArgb),
+                                                color = baseStarColor,
                                                 radius = magRadius,
                                                 center = Offset(sx, sy)
                                             )
+                                            if (showLabels && star.magnitude <= 0.85) {
+                                                drawContext.canvas.nativeCanvas.drawText(
+                                                    star.name,
+                                                    sx + magRadius + 6f,
+                                                    sy + 5f,
+                                                    subtleLabelPaint
+                                                )
+                                            }
                                         }
 
                                         // Active Meteor Shower Radiants
                                         skyMap.meteorShowers.filter { it.isRadiantUp && it.isActiveNow }.forEach { m ->
                                             val mx = m.normX * size.width
                                             val my = m.normY * size.height
-                                            drawCircle(Color(0xFFF472B6), radius = 10f, center = Offset(mx, my), style = Stroke(2f))
-                                            drawCircle(Color(0xFFF472B6), radius = 3.5f, center = Offset(mx, my))
+                                            val radColor = if (nightVisionMode) Color(0xFFEF4444) else Color(0xFFF472B6)
+                                            drawCircle(radColor.copy(alpha = 0.8f), radius = 12f, center = Offset(mx, my), style = Stroke(2.2f))
+                                            drawCircle(radColor, radius = 4f, center = Offset(mx, my))
+                                            if (showLabels) {
+                                                drawContext.canvas.nativeCanvas.drawText("☄ ${m.name}", mx + 14f, my + 6f, subtleLabelPaint)
+                                            }
                                         }
 
                                         // Visible Planets
                                         skyMap.planets.filter { it.isVisible }.forEach { p ->
                                             val px = p.normX * size.width
                                             val py = p.normY * size.height
-                                            drawCircle(Color(p.colorArgb).copy(alpha = 0.3f), radius = 13f, center = Offset(px, py))
-                                            drawCircle(Color(p.colorArgb), radius = 6.5f, center = Offset(px, py))
+                                            val pColor = if (nightVisionMode) Color(0xFFF87171) else Color(p.colorArgb)
+                                            drawCircle(pColor.copy(alpha = 0.34f), radius = 15f, center = Offset(px, py))
+                                            drawCircle(pColor, radius = 7f, center = Offset(px, py))
+                                            if (showLabels) {
+                                                drawContext.canvas.nativeCanvas.drawText("${p.symbol} ${p.name}", px + 12f, py - 6f, labelPaint)
+                                            }
                                         }
 
                                         // Moon
                                         if (moon.moonAltitudeDeg > 0.0) {
                                             val mx = skyMap.moonNormX * size.width
                                             val my = skyMap.moonNormY * size.height
-                                            drawCircle(Color(0x55F8FAFC), radius = 18f, center = Offset(mx, my))
-                                            drawCircle(Color(0xFFF8FAFC), radius = 9.5f, center = Offset(mx, my))
+                                            val moonTone = if (nightVisionMode) Color(0xFFFCA5A5) else Color(0xFFF8FAFC)
+                                            drawCircle(moonTone.copy(alpha = 0.32f), radius = 20f, center = Offset(mx, my))
+                                            drawCircle(moonTone, radius = 10f, center = Offset(mx, my))
+                                            if (showLabels) {
+                                                drawContext.canvas.nativeCanvas.drawText("Moon", mx + 14f, my + 6f, labelPaint)
+                                            }
                                         }
 
                                         // Sun (if above horizon)
                                         if (sun.sunAltitudeDeg > 0.0) {
                                             val sx = skyMap.sunNormX * size.width
                                             val sy = skyMap.sunNormY * size.height
-                                            drawCircle(SkyAmber.copy(alpha = 0.35f), radius = 20f, center = Offset(sx, sy))
-                                            drawCircle(SkyAmber, radius = 10f, center = Offset(sx, sy))
+                                            val sunTone = if (nightVisionMode) Color(0xFFEF4444) else SkyAmber
+                                            drawCircle(sunTone.copy(alpha = 0.38f), radius = 22f, center = Offset(sx, sy))
+                                            drawCircle(sunTone, radius = 10.5f, center = Offset(sx, sy))
+                                            if (showLabels) {
+                                                drawContext.canvas.nativeCanvas.drawText("Sun", sx + 14f, sy + 6f, labelPaint)
+                                            }
+                                        }
+
+                                        // Highlight Reticle Ring on Selected Star / Planet
+                                        selectedCoord?.let { (tx, ty) ->
+                                            val rx = tx * size.width
+                                            val ry = ty * size.height
+                                            val reticlePulse = 18f + 6f * shimmer
+                                            drawCircle(
+                                                color = accentLine.copy(alpha = 0.85f),
+                                                radius = reticlePulse,
+                                                center = Offset(rx, ry),
+                                                style = Stroke(width = 2.4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f))
+                                            )
                                         }
                                     }
 
                                     // Cardinal Labels around dome edge (Sky Dome convention: N top, E left, S bottom, W right)
-                                    Text("N", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = SkyCyan, modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
+                                    Text("N", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (nightVisionMode) Color(0xFFEF4444) else SkyCyan, modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
                                     Text("S", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
                                     Text("E", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp))
                                     Text("W", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp))
@@ -357,9 +605,9 @@ fun AstronomyScreen(
 
                                 Text(
                                     text = selectedSkyObject ?: if (isBn) {
-                                        "যেকোনো তারা বা গ্রহে ট্যাপ করে বিস্তারিত দেখুন (উপরে উত্তর, বামে পূর্ব)"
+                                        "যেকোনো তারা, গ্রহ বা চাঁদে ট্যাপ করে বিস্তারিত দেখুন (উপরে উত্তর, বামে পূর্ব)"
                                     } else {
-                                        "Tap any star or planet in the dome to inspect · Zenith at center"
+                                        "Tap any star, planet, Moon or meteor radiant · Updated #$refreshNonce"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (selectedSkyObject != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant

@@ -33,11 +33,17 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashOverlay(animationLevel: AnimationLevel) {
     var visible by remember {
-        mutableStateOf(animationLevel != AnimationLevel.OFF && animationLevel != AnimationLevel.MINIMAL)
+        mutableStateOf(animationLevel != AnimationLevel.OFF)
     }
     LaunchedEffect(Unit) {
         if (visible) {
-            delay(if (animationLevel == AnimationLevel.REDUCED) 400L else 900L)
+            val waitMs = when (animationLevel) {
+                AnimationLevel.OFF -> 0L
+                AnimationLevel.MINIMAL -> 480L
+                AnimationLevel.REDUCED -> 650L
+                AnimationLevel.FULL -> 950L
+            }
+            delay(waitMs)
             visible = false
         }
     }

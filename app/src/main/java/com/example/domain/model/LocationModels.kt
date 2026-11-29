@@ -26,6 +26,7 @@ data class SearchLocationResult(
 
 enum class MapBaseLayer(val label: String) {
     STANDARD("Standard"),
+    MONOCHROME_BW("B&W Map"),
     SATELLITE("Satellite"),
     DARK("Dark"),
     TERRAIN("Terrain"),
@@ -36,6 +37,7 @@ enum class MapBaseLayer(val label: String) {
 
 enum class MapWeatherLayer(val label: String, val unit: String) {
     NONE("None", ""),
+    BUILTIN_WEATHER("Built-in Weather", "Live"),
     RADAR_RAIN("Rain Radar", "dBZ"),
     RADAR_SNOW("Snow Radar", "cm/h"),
     SATELLITE_IR("Satellite IR Clouds", "IR"),

@@ -63,6 +63,124 @@ object CalendarEventsDataset {
         2029 to LunarDateEntry(2, 13)
     )
 
+    // Hindu Panjika Festivals across 2024–2029
+    private val saraswatiPujaDates = mapOf(
+        2024 to LunarDateEntry(2, 14),
+        2025 to LunarDateEntry(2, 3),
+        2026 to LunarDateEntry(1, 23),
+        2027 to LunarDateEntry(2, 11),
+        2028 to LunarDateEntry(2, 1),
+        2029 to LunarDateEntry(1, 20)
+    )
+
+    private val mahaShivaratriDates = mapOf(
+        2024 to LunarDateEntry(3, 8),
+        2025 to LunarDateEntry(2, 26),
+        2026 to LunarDateEntry(2, 15),
+        2027 to LunarDateEntry(3, 6),
+        2028 to LunarDateEntry(2, 23),
+        2029 to LunarDateEntry(2, 12)
+    )
+
+    private val dolHoliDates = mapOf(
+        2024 to LunarDateEntry(3, 25),
+        2025 to LunarDateEntry(3, 14),
+        2026 to LunarDateEntry(3, 4),
+        2027 to LunarDateEntry(3, 22),
+        2028 to LunarDateEntry(3, 11),
+        2029 to LunarDateEntry(3, 1)
+    )
+
+    private val rathYatraDates = mapOf(
+        2024 to LunarDateEntry(7, 7),
+        2025 to LunarDateEntry(6, 27),
+        2026 to LunarDateEntry(7, 16),
+        2027 to LunarDateEntry(7, 5),
+        2028 to LunarDateEntry(6, 23),
+        2029 to LunarDateEntry(7, 12)
+    )
+
+    private val janmashtamiDates = mapOf(
+        2024 to LunarDateEntry(8, 26),
+        2025 to LunarDateEntry(8, 16),
+        2026 to LunarDateEntry(9, 4),
+        2027 to LunarDateEntry(8, 25),
+        2028 to LunarDateEntry(8, 13),
+        2029 to LunarDateEntry(9, 2)
+    )
+
+    private val mahalayaDates = mapOf(
+        2024 to LunarDateEntry(10, 2),
+        2025 to LunarDateEntry(9, 21),
+        2026 to LunarDateEntry(10, 10),
+        2027 to LunarDateEntry(9, 29),
+        2028 to LunarDateEntry(9, 18),
+        2029 to LunarDateEntry(10, 7)
+    )
+
+    private val durgaSaptamiDates = mapOf(
+        2024 to LunarDateEntry(10, 10),
+        2025 to LunarDateEntry(9, 29),
+        2026 to LunarDateEntry(10, 17),
+        2027 to LunarDateEntry(10, 6),
+        2028 to LunarDateEntry(9, 25),
+        2029 to LunarDateEntry(10, 14)
+    )
+
+    private val durgaAshtamiDates = mapOf(
+        2024 to LunarDateEntry(10, 11),
+        2025 to LunarDateEntry(9, 30),
+        2026 to LunarDateEntry(10, 18),
+        2027 to LunarDateEntry(10, 7),
+        2028 to LunarDateEntry(9, 26),
+        2029 to LunarDateEntry(10, 15)
+    )
+
+    private val lakshmiPujaDates = mapOf(
+        2024 to LunarDateEntry(10, 16),
+        2025 to LunarDateEntry(10, 6),
+        2026 to LunarDateEntry(10, 25),
+        2027 to LunarDateEntry(10, 15),
+        2028 to LunarDateEntry(10, 3),
+        2029 to LunarDateEntry(10, 22)
+    )
+
+    private val bhaiPhontaDates = mapOf(
+        2024 to LunarDateEntry(11, 3),
+        2025 to LunarDateEntry(10, 23),
+        2026 to LunarDateEntry(11, 11),
+        2027 to LunarDateEntry(10, 31),
+        2028 to LunarDateEntry(10, 19),
+        2029 to LunarDateEntry(11, 7)
+    )
+
+    private val jagaddhatriPujaDates = mapOf(
+        2024 to LunarDateEntry(11, 10),
+        2025 to LunarDateEntry(10, 30),
+        2026 to LunarDateEntry(11, 18),
+        2027 to LunarDateEntry(11, 8),
+        2028 to LunarDateEntry(10, 27),
+        2029 to LunarDateEntry(11, 15)
+    )
+
+    private val shabEBaratDates = mapOf(
+        2024 to LunarDateEntry(2, 26),
+        2025 to LunarDateEntry(2, 15),
+        2026 to LunarDateEntry(2, 4),
+        2027 to LunarDateEntry(1, 24),
+        2028 to LunarDateEntry(1, 14),
+        2029 to LunarDateEntry(1, 2)
+    )
+
+    private val ashuraDates = mapOf(
+        2024 to LunarDateEntry(7, 17),
+        2025 to LunarDateEntry(7, 6),
+        2026 to LunarDateEntry(6, 26),
+        2027 to LunarDateEntry(6, 15),
+        2028 to LunarDateEntry(6, 3),
+        2029 to LunarDateEntry(5, 24)
+    )
+
     /**
      * Exact Anonymous Gregorian Computus for Western Easter Sunday (month 1..12, day).
      */
@@ -181,8 +299,106 @@ object CalendarEventsDataset {
                 "ত্যাগের মহিমায় ভাস্বর ঈদুল আযহা (চাঁদ দেখার ওপর নির্ভরশীল)।"
             )
         }
+        shabEBaratDates[year]?.let {
+            add(
+                "shab_e_barat", "Shab-e-Barat (Approx.)", "পবিত্র শবে বরাত (সম্ভাব্য)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "🕯️",
+                "Night of Fortune and Forgiveness (15 Sha'ban).",
+                "মহিমান্বিত রজনী শবে বরাত (চাঁদ দেখার ওপর নির্ভরশীল)।"
+            )
+        }
+        ashuraDates[year]?.let {
+            add(
+                "ashura", "Holy Ashura (Approx.)", "পবিত্র আশুরা (সম্ভাব্য)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "☪️",
+                "10th of Muharram solemn observance.",
+                "১০ মহররম পবিত্র আশুরা (চাঁদ দেখার ওপর নির্ভরশীল)।"
+            )
+        }
 
-        // Hindu & Bengali Seasonal
+        // Hindu & Bengali Seasonal Festivals (Comprehensive Panjika Coverage)
+        add(
+            "makar_sankranti", "Makar Sankranti / Poush Parbon", "মকর সংক্রান্তি / পৌষ পার্বণ",
+            CalendarEventCategory.HINDU_BENGALI, 1, 14, "🪁",
+            "Harvest festival celebrating Pitha-Puli in Bengal and winter solstice transition.",
+            "পৌষ সংক্রান্তি ও বাঙালির ঐতিহ্যবাহী পিঠা-পুলি উৎসব।"
+        )
+        saraswatiPujaDates[year]?.let {
+            add(
+                "saraswati_puja", "Saraswati Puja (Vasant Panchami)", "সরস্বতী পূজা (বসন্ত পঞ্চমী)",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "📚",
+                "Worship of Goddess Saraswati for wisdom, arts & learning.",
+                "বিদ্যা, সংগীত ও শিল্পকলার দেবী সরস্বতীর আরাধনা।"
+            )
+        }
+        mahaShivaratriDates[year]?.let {
+            add(
+                "maha_shivaratri", "Maha Shivaratri", "মহান শিবরাত্রি",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🔱",
+                "Sacred night of fasting and devotion to Lord Shiva.",
+                "দেবাদিদেব মহাদেবের পূজা ও পবিত্র শিবরাত্রি।"
+            )
+        }
+        dolHoliDates[year]?.let {
+            add(
+                "dol_purnima_holi", "Dol Purnima / Holi Festival", "দোল পূর্ণিমা ও হোলি উৎসব",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🎨",
+                "Spring Festival of Colors (Doljatra in Bengal & India).",
+                "বসন্তের রঙের উৎসব দোলযাত্রা ও হোলি।"
+            )
+        }
+        add(
+            "chaitra_sankranti", "Chaitra Sankranti & Charak Puja", "চৈত্র সংক্রান্তি ও চড়ক পূজা",
+            CalendarEventCategory.HINDU_BENGALI, 4, 13, "🥁",
+            "Final day of the Bangla year preceding Pohela Boishakh.",
+            "বাংলা বর্ষের শেষ দিন চৈত্র সংক্রান্তি ও চড়ক পূজা।"
+        )
+        add(
+            "rabindra_jayanti", "Rabindra Jayanti (25 Boishakh)", "রবীন্দ্র জয়ন্তী (২৫ বৈশাখ)",
+            CalendarEventCategory.HINDU_BENGALI, 5, 8, "🎼",
+            "Birth anniversary celebration of Rabindranath Tagore.",
+            "বিশ্বকবি রবীন্দ্রনাথ ঠাকুরের জন্মজয়ন্তী।"
+        )
+        rathYatraDates[year]?.let {
+            add(
+                "rath_yatra", "Rath Yatra (Chariot Festival)", "রথযাত্রা উৎসব",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🛕",
+                "Annual chariot procession of Lord Jagannath, Balabhadra & Subhadra.",
+                "শ্রীজগন্নাথদেবের ঐতিহ্যবাহী রথযাত্রা মহোৎসব।"
+            )
+        }
+        janmashtamiDates[year]?.let {
+            add(
+                "janmashtami", "Shubho Janmashtami", "শুভ জন্মাষ্টমী",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🦚",
+                "Birth celebration of Lord Sri Krishna (Public holiday in BD).",
+                "ভগবান শ্রীকৃষ্ণের শুভ আবির্ভাব তিথি জন্মাষ্টমী।"
+            )
+        }
+        mahalayaDates[year]?.let {
+            add(
+                "mahalaya", "Mahalaya (Debi Pokkho Begins)", "শুভ মহালয়া (দেবীপক্ষের সূচনা)",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🌺",
+                "Dawn of Devi Paksha heralding Sharadiya Durga Puja.",
+                "পিতৃপক্ষের অবসান ও দেবীপক্ষের সূচনা — আগমনী মহালয়া।"
+            )
+        }
+        durgaSaptamiDates[year]?.let {
+            add(
+                "durga_saptami", "Durga Puja (Maha Saptami)", "শারদীয় দুর্গাপূজা (মহাসপ্তমী)",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🔔",
+                "Nava Patrika Snan and morning Pushpanjali celebrations.",
+                "নবপত্রিকা স্নান ও মহাসপ্তমী অঞ্জলি।"
+            )
+        }
+        durgaAshtamiDates[year]?.let {
+            add(
+                "durga_ashtami", "Durga Puja (Maha Ashtami & Sandhi Puja)", "মহাষ্টমী ও সন্ধিপূজা",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🕯️",
+                "Kumari Puja & auspicious 48-minute Sandhi Puja.",
+                "কুমারী পূজা ও পবিত্র সন্ধিপূজার তিথি।"
+            )
+        }
         durgaPujaDashamiDates[year]?.let {
             add(
                 "durga_puja", "Durga Puja (Vijaya Dashami)", "শারদীয় দুর্গাপূজা (বিজয়া দশমী)",
@@ -191,12 +407,36 @@ object CalendarEventsDataset {
                 "বাঙালির অন্যতম প্রধান উৎসব শারদীয় দুর্গাপূজার বিজয়া দশমী।"
             )
         }
+        lakshmiPujaDates[year]?.let {
+            add(
+                "lakshmi_puja", "Kojagari Lakshmi Puja", "কোজাগরী লক্ষ্মীপূজা",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🌕",
+                "Full moon autumn worship of Goddess Lakshmi for prosperity.",
+                "শরৎ পূর্ণিমায় ধন ও সমৃদ্ধির দেবী কোজাগরী লক্ষ্মীর আরাধনা।"
+            )
+        }
         diwaliDates[year]?.let {
             add(
                 "diwali", "Diwali & Shyama / Kali Puja", "দীপাবলি ও শ্যামা পূজা",
                 CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🪔",
-                "Festival of lights celebrated across South Asia and worldwide.",
-                "আলোর উৎসব দীপাবলি ও কালীপূজা।"
+                "Festival of lights & midnight Maa Kali worship across Bengal & South Asia.",
+                "আলোর উৎসব দীপাবলি ও শ্যামা মায়ের কালীপূজা।"
+            )
+        }
+        bhaiPhontaDates[year]?.let {
+            add(
+                "bhai_phonta", "Bhai Phonta (Bhratri Dwitiya)", "ভাইফোঁটা (ভ্রাতৃদ্বিতীয়া)",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🤍",
+                "Festival celebrating the bond between brothers and sisters.",
+                "ভাই-বোনের মধুর বন্ধন ও মঙ্গল কামনার উৎসব ভাইফোঁটা।"
+            )
+        }
+        jagaddhatriPujaDates[year]?.let {
+            add(
+                "jagaddhatri_puja", "Jagaddhatri Puja", "জগদ্ধাত্রী পূজা",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🦁",
+                "Kartik Navami worship of Goddess Jagaddhatri.",
+                "কার্তিক মাসের শুক্লানবমীতে দেবী জগদ্ধাত্রীর পূজা।"
             )
         }
 

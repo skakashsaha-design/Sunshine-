@@ -416,6 +416,114 @@ object DisasterGuideDataset {
             ),
             matchedAlertCategories = setOf(AlertCategory.OTHER),
             matchedDisasterCategories = setOf(DisasterCategory.OTHER)
+        ),
+        DisasterSurvivalGuide(
+            id = "snake_bite",
+            title = "Snake Bite — Immediate First Aid",
+            emoji = "🐍",
+            group = "Medical & Power",
+            immediateRule = "Keep the person completely calm and still, immobilize the bitten limb below or at heart level, and transport immediately to the nearest hospital with antivenom.",
+            beforeTips = listOf(
+                "Carry a flashlight after dark in tall grass, floodwaters, and rural footpaths; wear closed boots."
+            ),
+            duringTips = listOf(
+                "Remove rings, watches, and tight clothing immediately before swelling starts.",
+                "Splint the limb gently to keep it motionless; note time of bite and snap a safe photo from a distance only if safe."
+            ),
+            afterTips = listOf(
+                "Monitor breathing and alertness closely while en route to emergency hospital care (call 16263 / 999 / 911)."
+            ),
+            avoidDonts = listOf(
+                "Do NOT cut the wound, suck out venom by mouth, or apply a tight tourniquet.",
+                "Do NOT apply ice, herbal pastes, electric shock, or delay hospital antivenom for traditional remedies."
+            )
+        ),
+        DisasterSurvivalGuide(
+            id = "fire_burns",
+            title = "Fire & Thermal Burns — First Minutes",
+            emoji = "🔥",
+            group = "Medical & Power",
+            immediateRule = "Stop flames ('Stop, Drop, and Roll'), stay low under smoke, and cool any skin burn under cool (not ice-cold) running water for 15–20 minutes.",
+            beforeTips = listOf(
+                "Test smoke alarms monthly and keep a fire extinguisher + wet wool blanket near kitchen and fuse panels."
+            ),
+            duringTips = listOf(
+                "Touch closed doors with the back of your hand before opening; crawl under smoke near cleaner floor air.",
+                "Cover cooled burns loosely with sterile non-stick dressing or clean plastic wrap until medical care."
+            ),
+            afterTips = listOf(
+                "Seek urgent hospital care for deep, facial, airway, hand/foot, chemical, or electrical burns."
+            ),
+            avoidDonts = listOf(
+                "Do NOT apply ice, toothpaste, butter, oil, mud, or eggs onto a burn.",
+                "Do NOT peel stuck clothing off burned skin or pop unbroken blisters."
+            ),
+            matchedAlertCategories = setOf(AlertCategory.WILDFIRE),
+            matchedDisasterCategories = setOf(DisasterCategory.WILDFIRE)
+        ),
+        DisasterSurvivalGuide(
+            id = "deep_cuts",
+            title = "Severe Cuts & Bleeding — Quick Control",
+            emoji = "🩸",
+            group = "Medical & Power",
+            immediateRule = "Press firmly and continuously directly over the wound with a clean cloth or sterile gauze for at least 10 minutes without peeking.",
+            beforeTips = listOf(
+                "Keep clean gauze pads, medical tape, antiseptic wipes, and nitrile gloves in home & car kits."
+            ),
+            duringTips = listOf(
+                "If blood soaks through the first pad, add fresh gauze on top and keep pressing firmly.",
+                "Keep the injured person lying flat, warm, and calm while calling ambulance / emergency services."
+            ),
+            afterTips = listOf(
+                "Seek professional stitches or tetanus evaluation for deep, gaping, dirty, or animal-inflicted cuts."
+            ),
+            avoidDonts = listOf(
+                "Do NOT pull out large embedded objects (glass, metal) — stabilize around the object and rush to ER.",
+                "Do NOT lift the bandage early to check if bleeding has stopped."
+            )
+        ),
+        DisasterSurvivalGuide(
+            id = "poisoning",
+            title = "Poisoning, Gas & Chemical Exposure",
+            emoji = "☣️",
+            group = "Medical & Power",
+            immediateRule = "Call Poison Control or emergency services immediately with the container label in hand; move the person to fresh air for fumes and flush skin/eyes with clean water for 15+ minutes.",
+            beforeTips = listOf(
+                "Store pesticides, cleaners, and medicines in labeled child-locked cabinets; save Poison Control numbers offline."
+            ),
+            duringTips = listOf(
+                "Brush dry powder chemicals off skin gently before rinsing continuously with lukewarm water.",
+                "Place an unconscious but breathing person on their left side (recovery position) while waiting for rescue."
+            ),
+            afterTips = listOf(
+                "Bring the exact chemical bottle or plant sample safely bagged for doctors to identify the antidote."
+            ),
+            avoidDonts = listOf(
+                "Do NOT force vomiting or give milk/saltwater unless Poison Control specifically instructs it.",
+                "Do NOT mix bleach and ammonia or enter sealed smoke/gas-filled pits without breathing protection."
+            )
+        ),
+        DisasterSurvivalGuide(
+            id = "drowning_downed_line",
+            title = "Drowning & Downed Power Line Rescue",
+            emoji = "🛟",
+            group = "Medical & Power",
+            immediateRule = "'Reach or Throw, Don't Go' for water rescue — extend a pole, rope, or floating bottle; for downed wires, stay 10+ meters back and call power utility first.",
+            beforeTips = listOf(
+                "Learn basic CPR and keep a long rope or empty sealed jerrycan near flood-prone docks or ponds."
+            ),
+            duringTips = listOf(
+                "Never touch a victim still contacting a live electrical wire or electrified flood puddle — shut off mains or call utility first.",
+                "Once safely ashore and unresponsive/not breathing, call emergency and start CPR immediately (airway + chest compressions)."
+            ),
+            afterTips = listOf(
+                "Every near-drowning survivor MUST get hospital checkups for secondary lung fluid complications."
+            ),
+            avoidDonts = listOf(
+                "Do NOT jump directly into swift floodwater or hold onto a drowning swimmer without a floatation aid.",
+                "Do NOT step into flooded basements or alleys near fallen utility poles."
+            ),
+            matchedDisasterCategories = setOf(DisasterCategory.FLOOD)
         )
     )
 

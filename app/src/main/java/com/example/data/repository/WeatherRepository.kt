@@ -451,7 +451,7 @@ class WeatherRepository(
 
             if (!forceRefresh && !hasCustomExtras) {
                 val cached = dao.getCachedPayload(cacheKey)
-                if (cached != null && System.currentTimeMillis() - cached.updatedEpochMs < 20 * 60 * 1000L) {
+                if (cached != null && System.currentTimeMillis() - cached.updatedEpochMs < 2 * 60 * 1000L) {
                     val decoded = runCatching { newsAdapter.fromJson(cached.payloadJson) }.getOrNull()
                     if (!decoded.isNullOrEmpty()) return@withContext decoded
                 }
@@ -462,7 +462,8 @@ class WeatherRepository(
                 customFeeds = customList,
                 newsApiKey = personalKeys.newsApiKey,
                 extraFeedUrl = personalKeys.customNewsFeedUrl,
-                location = location
+                location = location,
+                forceRefresh = forceRefresh
             )
             if (fetched.isNotEmpty()) {
                 runCatching {

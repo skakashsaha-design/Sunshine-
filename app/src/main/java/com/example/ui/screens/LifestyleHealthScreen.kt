@@ -17,8 +17,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.i18n.LocalAppStrings
+import com.example.domain.model.ActivityVerdict
 import com.example.domain.model.LifestyleSafetyIndex
 import com.example.domain.model.LifestyleSafetyReport
+import com.example.domain.model.SafetyDecisionLevel
 import com.example.ui.theme.SeverityExtreme
 import com.example.ui.theme.SeverityLow
 import com.example.ui.theme.SeverityModerate
@@ -64,7 +66,7 @@ fun LifestyleHealthScreen(
                 ) {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(10.dp))
-                    Text("Calculating commute, migraine, thermal & health indices...")
+                    Text(strings.calculatingSafetyLabel)
                 }
             } else {
                 LazyColumn(
@@ -88,7 +90,7 @@ fun LifestyleHealthScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.WaterDrop, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Text(
-                                        "Recommended Hydration Today: ${String.format(Locale.US, "%.1f", report.hydrationLitersRecommended)} L / day",
+                                        "${strings.hydrationTargetLabel}: ${String.format(Locale.US, "%.1f", report.hydrationLitersRecommended)} L / day",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -97,8 +99,36 @@ fun LifestyleHealthScreen(
                         }
                     }
 
+                    if (report.activityVerdicts.isNotEmpty()) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = strings.todaysDecisionsTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                report.activityVerdicts.forEach { av ->
+                                    val localizedTitle = when (av.id) {
+                                        "go_outside" -> strings.shouldGoOutsideLabel
+                                        "drive" -> strings.shouldDriveLabel
+                                        "play_outdoors" -> strings.shouldPlayLabel
+                                        else -> av.title
+                                    }
+                                    val localizedBadge = when (av.verdict) {
+                                        SafetyDecisionLevel.GO -> strings.verdictSafeGo
+                                        SafetyDecisionLevel.CAUTION -> strings.verdictCaution
+                                        SafetyDecisionLevel.AVOID -> strings.verdictAvoid
+                                    }
+                                    ActivityVerdictCard(
+                                        verdict = av.copy(title = localizedTitle, verdictLabel = localizedBadge)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     items(report.items, key = { it.id }) { idx ->
-                        SafetyIndexCard(idx)
+                        SafetyIndexCard(idx, strings.adviceLabel)
                     }
                 }
             }
@@ -107,7 +137,76 @@ fun LifestyleHealthScreen(
 }
 
 @Composable
-private fun SafetyIndexCard(item: LifestyleSafetyIndex) {
+private fun ActivityVerdictCard(verdict: ActivityVerdict) {
+    val (accent, icon) = when (verdict.verdict) {
+        SafetyDecisionLevel.GO -> SeverityLow to when (verdict.id) {
+            "drive" -> Icons.Default.DirectionsCar
+            "play_outdoors" -> Icons.Default.SportsSoccer
+            else -> Icons.Default.DirectionsWalk
+        }
+        SafetyDecisionLevel.CAUTION -> SeverityModerate to Icons.Default.WarningAmber
+        SafetyDecisionLevel.AVOID -> SeverityExtreme to Icons.Default.Dangerous
+    }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = accent.copy(alpha = 0.12f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("verdict_card_${verdict.id}")
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = accent.copy(alpha = 0.22f),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = verdict.title, tint = accent)
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = verdict.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accent
+                    ) {
+                        Text(
+                            text = verdict.verdictLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = verdict.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafetyIndexCard(item: LifestyleSafetyIndex, adviceLabel: String = "Advice") {
     val accent: Color = when {
         item.isRiskHigh -> SeverityExtreme
         item.score >= 75 -> SeverityLow

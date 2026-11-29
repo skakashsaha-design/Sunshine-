@@ -24,7 +24,8 @@ data class WeatherNewsArticle(
     val publishedAt: String,
     val summary: String,
     val category: String,
-    val link: String = ""
+    val link: String = "",
+    val timestampEpochMs: Long = 0L
 )
 
 data class AstronomyReminderState(

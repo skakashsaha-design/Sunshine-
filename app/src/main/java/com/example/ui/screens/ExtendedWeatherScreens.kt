@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -453,7 +454,7 @@ fun SpaceWeatherScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EmergencyNumbersScreen(
     activeCountryCode: String?,
@@ -478,15 +479,36 @@ fun EmergencyNumbersScreen(
     var editingIce by remember { mutableStateOf(false) }
     var addingContact by remember { mutableStateOf(false) }
     var newContactName by remember { mutableStateOf("") }
+    var newContactCategory by remember { mutableStateOf("Doctor") }
     var newContactRelation by remember { mutableStateOf("") }
     var newContactNumber by remember { mutableStateOf("") }
 
-    val entries = remember(searchQuery, selectedCode, selectedCategory) {
+    val savedKeys = remember(prefs.emergencyProfile.savedBuiltInIds) {
+        prefs.emergencyProfile.savedBuiltInIds.toSet()
+    }
+    val savedEntries = remember(prefs.emergencyProfile.savedBuiltInIds) {
+        prefs.emergencyProfile.savedBuiltInIds.mapNotNull { EmergencyNumbersDataset.findByKey(it) }
+    }
+
+    fun toggleSavedBuiltIn(entry: EmergencyNumberEntry) {
+        val key = EmergencyNumbersDataset.entryKey(entry)
+        val cur = prefs.emergencyProfile.savedBuiltInIds
+        val updated = if (key in cur) cur.filterNot { it == key } else cur + key
+        onSaveEmergencyProfile(prefs.emergencyProfile.copy(savedBuiltInIds = updated))
+    }
+
+    val entries = remember(searchQuery, selectedCode, selectedCategory, savedKeys) {
         EmergencyNumbersDataset.search(
             query = searchQuery,
-            countryCode = if (searchQuery.isBlank()) selectedCode else null,
-            category = selectedCategory
+            countryCode = if (searchQuery.isBlank() && selectedCategory != "Saved") selectedCode else null,
+            category = selectedCategory,
+            savedKeys = savedKeys,
+            preferredCountryCode = selectedCode
         )
+    }
+
+    val quickQueries = remember {
+        listOf("999", "112", "16263", "Bomb Squad", "Poison", "Hospital", "Disaster")
     }
 
     Scaffold(
@@ -518,7 +540,8 @@ fun EmergencyNumbersScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 720.dp),
+                    .widthIn(max = 720.dp)
+                    .testTag("emergency_numbers_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -656,17 +679,31 @@ fun EmergencyNumbersScreen(
                                 }
                             }
                             if (addingContact) {
+                                Text("Category", style = MaterialTheme.typography.labelLarge)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    EmergencyContactCategories.ALL.forEach { cat ->
+                                        FilterChip(
+                                            selected = newContactCategory == cat,
+                                            onClick = { newContactCategory = cat },
+                                            label = { Text(cat, maxLines = 1) },
+                                            modifier = Modifier.testTag("emergency_contact_cat_${cat.lowercase().replace(" ", "_")}")
+                                        )
+                                    }
+                                }
                                 OutlinedTextField(
                                     value = newContactName,
                                     onValueChange = { newContactName = it },
-                                    label = { Text("Contact Name (e.g. Family, Doctor)") },
+                                    label = { Text("Name (e.g. Dr. Rahman, City Hospital, Station 4)") },
                                     singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().testTag("emergency_contact_name_input")
                                 )
                                 OutlinedTextField(
                                     value = newContactRelation,
                                     onValueChange = { newContactRelation = it },
-                                    label = { Text("Relation / Role (optional)") },
+                                    label = { Text("Specialty / Unit / Address Note (optional)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -675,7 +712,7 @@ fun EmergencyNumbersScreen(
                                     onValueChange = { newContactNumber = it },
                                     label = { Text("Phone Number") },
                                     singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().testTag("emergency_contact_number_input")
                                 )
                                 Button(
                                     onClick = {
@@ -683,8 +720,9 @@ fun EmergencyNumbersScreen(
                                             val updated = prefs.emergencyProfile.customContacts + PersonalEmergencyContact(
                                                 id = "c_${System.currentTimeMillis()}",
                                                 name = newContactName.trim(),
-                                                relationOrType = newContactRelation.trim().ifBlank { "Personal" },
-                                                number = newContactNumber.trim()
+                                                relationOrType = newContactRelation.trim().ifBlank { newContactCategory },
+                                                number = newContactNumber.trim(),
+                                                category = newContactCategory
                                             )
                                             onSaveEmergencyProfile(prefs.emergencyProfile.copy(customContacts = updated))
                                             newContactName = ""
@@ -693,7 +731,7 @@ fun EmergencyNumbersScreen(
                                             addingContact = false
                                         }
                                     },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("emergency_save_contact_btn")
                                 ) {
                                     Text(strings.addPersonalNumber)
                                 }
@@ -704,8 +742,21 @@ fun EmergencyNumbersScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(c.name, fontWeight = FontWeight.Bold)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer
+                                            ) {
+                                                Text(
+                                                    text = c.category.ifBlank { "Other" },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Text(c.name, fontWeight = FontWeight.Bold)
+                                        }
                                         Text("${c.relationOrType} · ${c.number}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     IconButton(onClick = {
@@ -727,12 +778,83 @@ fun EmergencyNumbersScreen(
                     }
                 }
 
-                // Search All Countries & Numbers
+                // Bookmarked / Saved Directory Helplines Section
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        tonalElevation = 2.dp,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("emergency_saved_section")
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Bookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        "Saved Helplines (${savedEntries.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "Tap bookmark on any line below",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (savedEntries.isEmpty()) {
+                                Text(
+                                    text = "Bookmark important national, medical, fire, or poison control numbers below for instant offline quick-dial.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                savedEntries.forEachIndexed { idx, s ->
+                                    val flag = GeoUtils.countryCodeToFlagEmoji(s.countryCode)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("$flag ${s.service}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                            Text("${s.countryName} · ${s.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        IconButton(
+                                            onClick = { toggleSavedBuiltIn(s) },
+                                            modifier = Modifier.size(48.dp).testTag("emergency_unsave_saved_$idx")
+                                        ) {
+                                            Icon(Icons.Default.BookmarkRemove, contentDescription = "Remove saved helpline")
+                                        }
+                                        Button(
+                                            onClick = {
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${s.number}"))) }
+                                            },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Default.Call, contentDescription = "Call ${s.number}", modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(s.number, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Search All Countries & Numbers (by digits, service, country, or keyword)
                 item {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        label = { Text(strings.emergencySearchHint) },
+                        label = { Text("${strings.emergencySearchHint} (e.g. 999, 16263, Poison, Bomb)") },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
@@ -746,6 +868,19 @@ fun EmergencyNumbersScreen(
                     )
                 }
 
+                // Quick Digit & Service Search Chips
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(quickQueries) { q ->
+                            AssistChip(
+                                onClick = { searchQuery = if (searchQuery.equals(q, ignoreCase = true)) "" else q },
+                                label = { Text(q) },
+                                modifier = Modifier.testTag("emergency_quick_query_${q.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+                }
+
                 // Category Filter Chips
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -753,14 +888,16 @@ fun EmergencyNumbersScreen(
                             FilterChip(
                                 selected = selectedCategory == cat,
                                 onClick = { selectedCategory = cat },
-                                label = { Text(cat) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                label = { Text(if (cat == "Saved") "Saved (${savedEntries.size})" else cat) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("emergency_cat_${cat.lowercase().replace(" ", "_").replace("&", "and")}")
                             )
                         }
                     }
                 }
 
-                if (searchQuery.isBlank()) {
+                if (searchQuery.isBlank() && selectedCategory != "Saved") {
                     item {
                         Text(
                             "Select Country (${countries.size} countries · ${EmergencyNumbersDataset.allEntries.size} verified lines)",
@@ -780,6 +917,20 @@ fun EmergencyNumbersScreen(
                             }
                         }
                     }
+                } else {
+                    item {
+                        Text(
+                            text = if (searchQuery.isNotBlank()) {
+                                "${entries.size} matching numbers across ${countries.size} countries"
+                            } else {
+                                "${entries.size} saved emergency lines"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("emergency_search_count")
+                        )
+                    }
                 }
 
                 if (entries.isEmpty()) {
@@ -794,8 +945,10 @@ fun EmergencyNumbersScreen(
                     }
                 }
 
-                items(entries) { e ->
+                itemsIndexed(entries, key = { _, e -> EmergencyNumbersDataset.entryKey(e) }) { idx, e ->
                     val flag = GeoUtils.countryCodeToFlagEmoji(e.countryCode)
+                    val eKey = EmergencyNumbersDataset.entryKey(e)
+                    val isSaved = eKey in savedKeys
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -813,7 +966,19 @@ fun EmergencyNumbersScreen(
                                 Text("${e.countryName} · ${e.organization} · ${e.category}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Source: ${e.source} · Verified ${e.verifiedDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Spacer(Modifier.width(10.dp))
+                            IconButton(
+                                onClick = { toggleSavedBuiltIn(e) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("emergency_save_row_$idx")
+                            ) {
+                                Icon(
+                                    imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = if (isSaved) "Remove ${e.service} from saved" else "Save ${e.service} number",
+                                    tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
                             Button(
                                 onClick = {
                                     val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${e.number}"))

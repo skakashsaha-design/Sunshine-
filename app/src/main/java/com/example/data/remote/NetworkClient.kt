@@ -5,10 +5,12 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
+import okhttp3.CacheControl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.File
@@ -27,7 +29,7 @@ class NetworkClient(cacheDir: File? = null) {
                 cache(Cache(File(cacheDir, "http_cache"), 10L * 1024L * 1024L))
             }
         }
-        .connectTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)
         .addInterceptor { chain ->
@@ -64,14 +66,29 @@ class NetworkClient(cacheDir: File? = null) {
         createRetrofitService("https://geocoding-api.open-meteo.com/", OpenMeteoGeocodingApi::class.java)
     }
 
-    suspend fun getString(url: String, headers: Map<String, String> = emptyMap()): Result<String> =
+    suspend fun getString(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        bypassCache: Boolean = false,
+        timeoutMs: Long = 0L
+    ): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val builder = Request.Builder().url(url).get()
+                if (bypassCache) {
+                    builder.cacheControl(CacheControl.FORCE_NETWORK)
+                }
                 headers.forEach { (k, v) -> builder.header(k, v) }
-                httpClient.newCall(builder.build()).execute().use { resp ->
+                val clientToUse = if (timeoutMs > 0L) {
+                    httpClient.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
+                } else {
+                    httpClient
+                }
+                clientToUse.newCall(builder.build()).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        throw IOException("HTTP ${resp.code}: ${resp.message}")
+                        val errDetail = extractErrorMessage(resp.body?.string())
+                        val suffix = if (errDetail.isNotBlank()) " ($errDetail)" else ""
+                        throw IOException("HTTP ${resp.code}: ${resp.message}$suffix")
                     }
                     resp.body?.string() ?: throw IOException("Empty response body")
                 }
@@ -85,15 +102,31 @@ class NetworkClient(cacheDir: File? = null) {
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
-            val builder = Request.Builder().url(url).post(body)
+            val builder = Request.Builder().url(url).post(body).cacheControl(CacheControl.FORCE_NETWORK)
             headers.forEach { (k, v) -> builder.header(k, v) }
             httpClient.newCall(builder.build()).execute().use { resp ->
+                val rawBody = resp.body?.string()
                 if (!resp.isSuccessful) {
-                    throw IOException("HTTP ${resp.code}: ${resp.message}")
+                    val errDetail = extractErrorMessage(rawBody)
+                    val suffix = if (errDetail.isNotBlank()) " — $errDetail" else ""
+                    throw IOException("HTTP ${resp.code}${if (resp.message.isNotBlank()) " ${resp.message}" else ""}$suffix")
                 }
-                resp.body?.string() ?: throw IOException("Empty response body")
+                rawBody ?: throw IOException("Empty response body")
             }
         }
+    }
+
+    private fun extractErrorMessage(rawBody: String?): String {
+        val text = rawBody?.trim().orEmpty()
+        if (text.isBlank()) return ""
+        return runCatching {
+            val obj = JSONObject(text)
+            val errObj = obj.optJSONObject("error")
+            errObj?.optString("message")?.takeIf { it.isNotBlank() }
+                ?: obj.optString("message").takeIf { it.isNotBlank() }
+                ?: obj.optString("detail").takeIf { it.isNotBlank() }
+                ?: text.take(180)
+        }.getOrElse { text.take(180) }
     }
 
     suspend fun getBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {

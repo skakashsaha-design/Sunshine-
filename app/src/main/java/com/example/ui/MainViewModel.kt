@@ -206,6 +206,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         alerts = (alertsState.value as? UiState.Success)?.data?.alerts.orEmpty(),
                         unit = prefs.temperatureUnit
                     )
+                    syncOngoingNotification(
+                        prefs = prefs,
+                        weather = bundle,
+                        aqi = aqi,
+                        alerts = (alertsState.value as? UiState.Success)?.data?.alerts.orEmpty()
+                    )
                 } ?: run {
                     SkyPulseWidgetUpdater.updateAllWidgets(
                         context = app,
@@ -213,6 +219,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         aqi = null,
                         alerts = emptyList(),
                         unit = prefs.temperatureUnit
+                    )
+                    syncOngoingNotification(
+                        prefs = prefs,
+                        weather = bundle,
+                        aqi = null,
+                        alerts = (alertsState.value as? UiState.Success)?.data?.alerts.orEmpty()
                     )
                 }
             },
@@ -304,6 +316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _alertsState.value = UiState.Success(bundle)
             if (weather != null) {
                 val aqi = (_aqiState.value as? UiState.Success)?.data
+                syncOngoingNotification(prefs, weather, aqi, bundle.alerts)
                 container.notificationHelper.evaluateAndDispatchAlerts(
                     settings = prefs.notificationSettings,
                     weather = weather,
@@ -671,6 +684,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateNotificationSettings(s: NotificationSettings) {
         viewModelScope.launch {
             container.preferencesManager.updateNotificationSettings(s)
+            val weather = (_weatherState.value as? UiState.Success)?.data
+            val aqi = (_aqiState.value as? UiState.Success)?.data
+            val alerts = (_alertsState.value as? UiState.Success)?.data?.alerts.orEmpty()
+            if (s.enabled && s.ongoingWeatherNotification && weather != null) {
+                container.notificationHelper.dispatchOngoingWeatherNotification(
+                    weather = weather,
+                    aqi = aqi,
+                    alerts = alerts,
+                    unit = preferences.value.temperatureUnit
+                )
+            } else {
+                container.notificationHelper.cancelOngoingWeatherNotification()
+            }
             runCatching {
                 com.example.worker.MorningBriefingWorker.scheduleDaily(
                     context = app,
@@ -680,6 +706,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     replaceExisting = true
                 )
             }
+        }
+    }
+
+    private fun syncOngoingNotification(
+        prefs: UserPreferences,
+        weather: WeatherBundle?,
+        aqi: AirQualityData?,
+        alerts: List<WeatherAlert>
+    ) {
+        if (prefs.notificationSettings.enabled && prefs.notificationSettings.ongoingWeatherNotification && weather != null) {
+            container.notificationHelper.dispatchOngoingWeatherNotification(
+                weather = weather,
+                aqi = aqi,
+                alerts = alerts,
+                unit = prefs.temperatureUnit
+            )
+        } else {
+            container.notificationHelper.cancelOngoingWeatherNotification()
         }
     }
     fun updatePersonalKeys(keys: PersonalApiKeys) {
@@ -715,6 +759,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val title = if (isBn) "বাগান ও গাছের রিমাইন্ডার (${advice.locationName})" else "Garden & Plant Reminder (${advice.locationName})"
             val body = if (isBn) advice.wateringSummaryBn else advice.wateringSummaryEn
             container.notificationHelper.dispatchGardenReminderNotification(title, body)
+        }
+    }
+
+    fun updateCustomMapLayers(layers: List<CustomMapLayerAddon>) {
+        viewModelScope.launch {
+            container.preferencesManager.updateCustomMapLayers(layers)
+        }
+    }
+
+    fun addCustomCalendarEvent(event: CustomCalendarEvent) {
+        viewModelScope.launch {
+            val next = (preferences.value.customCalendarEvents.filterNot { it.id == event.id } + event)
+            container.preferencesManager.updateCustomCalendarEvents(next)
+        }
+    }
+
+    fun deleteCustomCalendarEvent(id: String) {
+        viewModelScope.launch {
+            val next = preferences.value.customCalendarEvents.filterNot { it.id == id }
+            container.preferencesManager.updateCustomCalendarEvents(next)
+        }
+    }
+
+    fun toggleCalendarEventReminder(event: CalendarEventItem, enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesManager.toggleCalendarEventReminder(event.id, enabled)
+            if (enabled) {
+                val isBn = preferences.value.language == AppLanguage.BENGALI
+                val title = if (isBn) {
+                    "${event.themeEmoji} রিমাইন্ডার সেট: ${event.titleBn}"
+                } else {
+                    "${event.themeEmoji} Reminder Set: ${event.titleEn}"
+                }
+                val whenText = when {
+                    event.isToday -> if (isBn) "আজ" else "Today"
+                    event.daysUntil == 1 -> if (isBn) "আগামীকাল" else "Tomorrow"
+                    else -> if (isBn) "${event.daysUntil} দিন বাকি" else "In ${event.daysUntil} days"
+                }
+                val body = "$whenText · ${event.banglaDate.formattedEn} (${event.noteEn})"
+                container.notificationHelper.dispatchCalendarReminderNotification(
+                    eventId = event.id,
+                    title = title,
+                    body = body
+                )
+            }
         }
     }
 }

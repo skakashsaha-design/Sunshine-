@@ -344,6 +344,14 @@ fun SettingsScreen(
                         ToggleRow("Nearby Disasters (within radius)", ns.disasterAlertsEnabled) { onUpdateNotifications(ns.copy(disasterAlertsEnabled = it)) }
                         ToggleRow("Worldwide Critical Hazard Alerts", ns.worldwideAlertsEnabled) { onUpdateNotifications(ns.copy(worldwideAlertsEnabled = it)) }
                         ToggleRow("Special Astronomy Event Reminders", ns.astronomyRemindersEnabled) { onUpdateNotifications(ns.copy(astronomyRemindersEnabled = it)) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(strings.ongoingNotificationLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Switch(
+                                checked = ns.ongoingWeatherNotification,
+                                onCheckedChange = { onUpdateNotifications(ns.copy(ongoingWeatherNotification = it)) },
+                                modifier = Modifier.testTag("settings_ongoing_notif")
+                            )
+                        }
 
                         Text("Nearby Disaster Radius: ${ns.disasterRadiusKm} km", style = MaterialTheme.typography.labelLarge)
                         Slider(
@@ -434,41 +442,44 @@ fun SettingsScreen(
                         ToggleRow("Enable Optional Personal AI Brief & Chat", keysDraft.personalAiEnabled) {
                             keysDraft = keysDraft.copy(personalAiEnabled = it)
                         }
-                        if (keysDraft.personalAiEnabled) {
-                            Text("Select AI Provider", style = MaterialTheme.typography.labelLarge)
-                            FlowChipGroup(
-                                items = AiProviderType.entries,
-                                selected = keysDraft.aiProvider,
-                                labelFor = { it.label },
-                                onSelect = {
-                                    keysDraft = keysDraft.copy(
-                                        aiProvider = it,
-                                        personalAiEndpoint = it.defaultEndpoint,
-                                        personalAiModel = it.defaultModel
-                                    )
-                                }
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = keysDraft.personalAiEndpoint.ifBlank { keysDraft.aiProvider.defaultEndpoint },
-                                onValueChange = { keysDraft = keysDraft.copy(personalAiEndpoint = it) },
-                                label = { Text("AI Endpoint URL") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = keysDraft.personalAiModel.ifBlank { keysDraft.aiProvider.defaultModel },
-                                onValueChange = { keysDraft = keysDraft.copy(personalAiModel = it) },
-                                label = { Text("AI Model ID (optional override)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            PasteableKeyField(
-                                value = keysDraft.personalAiKey,
-                                onValueChange = { keysDraft = keysDraft.copy(personalAiKey = it) },
-                                label = "Personal AI API Key (${keysDraft.aiProvider.label})"
-                            )
-                        }
+                        Text("Select AI Provider", style = MaterialTheme.typography.labelLarge)
+                        FlowChipGroup(
+                            items = AiProviderType.entries,
+                            selected = keysDraft.aiProvider,
+                            labelFor = { it.label },
+                            onSelect = {
+                                keysDraft = keysDraft.copy(
+                                    aiProvider = it,
+                                    personalAiEndpoint = it.defaultEndpoint,
+                                    personalAiModel = it.defaultModel
+                                )
+                            }
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = keysDraft.personalAiEndpoint.ifBlank { keysDraft.aiProvider.defaultEndpoint },
+                            onValueChange = { keysDraft = keysDraft.copy(personalAiEndpoint = it) },
+                            label = { Text("AI Endpoint URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = keysDraft.personalAiModel.ifBlank { keysDraft.aiProvider.defaultModel },
+                            onValueChange = { keysDraft = keysDraft.copy(personalAiModel = it) },
+                            label = { Text("AI Model ID (optional override)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        PasteableKeyField(
+                            value = keysDraft.personalAiKey,
+                            onValueChange = {
+                                keysDraft = keysDraft.copy(
+                                    personalAiKey = it,
+                                    personalAiEnabled = it.isNotBlank()
+                                )
+                            },
+                            label = "Personal AI API Key (${keysDraft.aiProvider.label})"
+                        )
                         PasteableKeyField(
                             value = keysDraft.weatherApiKey,
                             onValueChange = { keysDraft = keysDraft.copy(weatherApiKey = it) },
@@ -503,7 +514,11 @@ fun SettingsScreen(
                         )
                         Button(
                             onClick = {
-                                onUpdatePersonalKeys(keysDraft)
+                                val normalized = if (keysDraft.personalAiKey.isNotBlank()) {
+                                    keysDraft.copy(personalAiEnabled = true)
+                                } else keysDraft
+                                keysDraft = normalized
+                                onUpdatePersonalKeys(normalized)
                                 keysSavedFeedback = true
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_save_keys")

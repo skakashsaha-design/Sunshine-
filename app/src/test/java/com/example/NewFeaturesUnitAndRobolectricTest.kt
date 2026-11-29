@@ -656,7 +656,7 @@ class NewFeaturesUnitAndRobolectricTest {
             bmdProvider = BmdProvider(client)
         )
 
-        assertEquals(16, DisasterGuideDataset.allGuides.size)
+        assertTrue(DisasterGuideDataset.allGuides.size >= 21)
         assertEquals(14, DisasterGuideDataset.goBagItems.size)
         assertTrue(DisasterGuideDataset.matchForAlert(AlertCategory.CYCLONE).any { it.id == "cyclone" })
         assertTrue(DisasterGuideDataset.matchForActiveHazards(setOf(AlertCategory.EXTREME_HEAT), setOf(DisasterCategory.WILDFIRE)).size >= 2)

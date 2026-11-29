@@ -35,7 +35,11 @@ fun BilingualCalendarScreen(
     activeLocation: SavedLocation?,
     prefs: UserPreferences,
     onUpdateCategories: (Set<CalendarEventCategory>) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onAddCustomEvent: (CustomCalendarEvent) -> Unit = {},
+    onDeleteCustomEvent: (String) -> Unit = {},
+    onToggleEventReminder: (CalendarEventItem, Boolean) -> Unit = { _, _ -> },
+    onPlanEventWeather: (String) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
@@ -43,7 +47,10 @@ fun BilingualCalendarScreen(
     val tz = remember(activeLocation?.timezoneId) {
         runCatching { TimeZone.getTimeZone(activeLocation?.timezoneId ?: "Asia/Dhaka") }.getOrDefault(TimeZone.getDefault())
     }
-    val todayCal = remember(tz) { Calendar.getInstance(tz) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var refreshBanner by remember { mutableStateOf<String?>(null) }
+
+    val todayCal = remember(tz, refreshTick) { Calendar.getInstance(tz) }
     val todayY = todayCal.get(Calendar.YEAR)
     val todayM = todayCal.get(Calendar.MONTH) + 1
     val todayD = todayCal.get(Calendar.DAY_OF_MONTH)
@@ -54,16 +61,67 @@ fun BilingualCalendarScreen(
     var viewYear by remember { mutableIntStateOf(todayY) }
     var viewMonth by remember { mutableIntStateOf(todayM) }
     var selectedDay by remember { mutableIntStateOf(todayD) }
+    var showAddEventDialog by remember { mutableStateOf(false) }
+
+    var customTitle by remember { mutableStateOf("") }
+    var customNote by remember { mutableStateOf("") }
+    var customEmoji by remember { mutableStateOf("📌") }
 
     val enabledCats = prefs.enabledCalendarCategories
-    val yearEvents = remember(viewYear, todayY, todayM, todayD, enabledCats) {
-        CalendarEventsDataset.eventsForYear(viewYear, todayY, todayM, todayD, enabledCats)
+
+    val customEventItemsForView = remember(prefs.customCalendarEvents, viewYear, todayY, todayM, todayD) {
+        prefs.customCalendarEvents.mapNotNull { ce ->
+            if (ce.year != viewYear) return@mapNotNull null
+            val daysUntil = daysBetweenGregorian(todayY, todayM, todayD, ce.year, ce.month, ce.day)
+            CalendarEventItem(
+                id = ce.id,
+                titleEn = ce.title,
+                titleBn = ce.title,
+                gregorianYear = ce.year,
+                gregorianMonth = ce.month,
+                gregorianDay = ce.day,
+                banglaDate = BanglaCalendarCalculator.toBanglaDate(ce.year, ce.month, ce.day),
+                category = CalendarEventCategory.INTERNATIONAL,
+                daysUntil = daysUntil,
+                isToday = daysUntil == 0,
+                themeEmoji = ce.emoji.ifBlank { "📌" },
+                noteEn = ce.note.ifBlank { "Personal Event" },
+                noteBn = ce.note.ifBlank { "ব্যক্তিগত ইভেন্ট" }
+            )
+        }
+    }
+
+    val yearEvents = remember(viewYear, todayY, todayM, todayD, enabledCats, customEventItemsForView, refreshTick) {
+        (CalendarEventsDataset.eventsForYear(viewYear, todayY, todayM, todayD, enabledCats) + customEventItemsForView)
+            .sortedWith(compareBy({ it.gregorianMonth }, { it.gregorianDay }, { it.titleEn }))
     }
     val monthEvents = remember(yearEvents, viewMonth) {
         yearEvents.filter { it.gregorianMonth == viewMonth }
     }
-    val upcomingEvents = remember(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode) {
-        CalendarEventsDataset.upcomingEvents(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode)
+    val upcomingCustomEvents = remember(prefs.customCalendarEvents, todayY, todayM, todayD, refreshTick) {
+        prefs.customCalendarEvents.mapNotNull { ce ->
+            val daysUntil = daysBetweenGregorian(todayY, todayM, todayD, ce.year, ce.month, ce.day)
+            if (daysUntil < 0) return@mapNotNull null
+            CalendarEventItem(
+                id = ce.id,
+                titleEn = ce.title,
+                titleBn = ce.title,
+                gregorianYear = ce.year,
+                gregorianMonth = ce.month,
+                gregorianDay = ce.day,
+                banglaDate = BanglaCalendarCalculator.toBanglaDate(ce.year, ce.month, ce.day),
+                category = CalendarEventCategory.INTERNATIONAL,
+                daysUntil = daysUntil,
+                isToday = daysUntil == 0,
+                themeEmoji = ce.emoji.ifBlank { "📌" },
+                noteEn = ce.note.ifBlank { "Personal Event" },
+                noteBn = ce.note.ifBlank { "ব্যক্তিগত ইভেন্ট" }
+            )
+        }
+    }
+    val allUpcomingEvents = remember(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode, upcomingCustomEvents, refreshTick) {
+        (CalendarEventsDataset.upcomingEvents(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode) + upcomingCustomEvents)
+            .sortedBy { it.daysUntil }
     }
 
     val daysInMonth = remember(viewYear, viewMonth) {
@@ -73,7 +131,6 @@ fun BilingualCalendarScreen(
         val c = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             set(viewYear, viewMonth - 1, 1, 12, 0, 0)
         }
-        // Sun = 0 .. Sat = 6
         c.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
     }
 
@@ -112,6 +169,76 @@ fun BilingualCalendarScreen(
 
     val selectedCell = monthCells.getOrNull((selectedDay - 1).coerceIn(0, monthCells.lastIndex)) ?: monthCells.first()
 
+    if (showAddEventDialog) {
+        val emojiChoices = listOf("📌", "🎂", "🪔", "🎉", "✈️", "🌿", "🕌")
+        AlertDialog(
+            onDismissRequest = { showAddEventDialog = false },
+            title = { Text(strings.addEventButton) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${BanglaCalendarCalculator.englishMonthName(viewMonth)} $selectedDay, $viewYear (${selectedCell.banglaDate.formattedEn})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(emojiChoices) { em ->
+                            FilterChip(
+                                selected = customEmoji == em,
+                                onClick = { customEmoji = em },
+                                label = { Text(em) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customTitle,
+                        onValueChange = { customTitle = it },
+                        label = { Text("Event Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("calendar_custom_title_input")
+                    )
+                    OutlinedTextField(
+                        value = customNote,
+                        onValueChange = { customNote = it },
+                        label = { Text("Note / Plan Details (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (customTitle.isNotBlank()) {
+                            onAddCustomEvent(
+                                CustomCalendarEvent(
+                                    id = "custom_${System.currentTimeMillis()}",
+                                    title = customTitle.trim(),
+                                    year = viewYear,
+                                    month = viewMonth,
+                                    day = selectedDay,
+                                    note = customNote.trim(),
+                                    emoji = customEmoji
+                                )
+                            )
+                            customTitle = ""
+                            customNote = ""
+                            showAddEventDialog = false
+                        }
+                    },
+                    modifier = Modifier.testTag("calendar_save_custom_event_btn")
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddEventDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -119,6 +246,27 @@ fun BilingualCalendarScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            val now = Calendar.getInstance(tz)
+                            viewYear = now.get(Calendar.YEAR)
+                            viewMonth = now.get(Calendar.MONTH) + 1
+                            selectedDay = now.get(Calendar.DAY_OF_MONTH)
+                            refreshTick++
+                            refreshBanner = "${allUpcomingEvents.size} events refreshed"
+                        },
+                        modifier = Modifier.size(48.dp).testTag("calendar_refresh_btn")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = strings.refreshLabel)
+                    }
+                    IconButton(
+                        onClick = { showAddEventDialog = true },
+                        modifier = Modifier.size(48.dp).testTag("calendar_add_event_btn")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = strings.addEventButton)
                     }
                 }
             )
@@ -133,6 +281,25 @@ fun BilingualCalendarScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!refreshBanner.isNullOrBlank()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(refreshBanner!!, style = MaterialTheme.typography.labelLarge)
+                                TextButton(onClick = { refreshBanner = null }) { Text("OK") }
+                            }
+                        }
+                    }
+                }
+
                 // Today Dual-Calendar Hero Card
                 item {
                     Surface(
@@ -220,7 +387,6 @@ fun BilingualCalendarScreen(
                                 }
                             }
 
-                            // Weekday Headers (Sun..Sat)
                             val dayHeaders = if (isBn) {
                                 listOf("রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি")
                             } else {
@@ -299,14 +465,23 @@ fun BilingualCalendarScreen(
                                 }
                             }
 
-                            // Selected Day Inspection Strip
                             HorizontalDivider()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "${BanglaCalendarCalculator.englishMonthName(selectedCell.gregorianMonth)} ${selectedCell.gregorianDay}, ${selectedCell.gregorianYear}  ⇄  ${selectedCell.banglaDate.formattedBn} (${selectedCell.banglaDate.formattedEn})",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${BanglaCalendarCalculator.englishMonthName(selectedCell.gregorianMonth)} ${selectedCell.gregorianDay}, ${selectedCell.gregorianYear}  ⇄  ${selectedCell.banglaDate.formattedBn} (${selectedCell.banglaDate.formattedEn})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { showAddEventDialog = true }) {
+                                        Text("+ Event")
+                                    }
+                                }
                                 selectedCell.events.forEach { ev ->
                                     Text(
                                         text = "${ev.themeEmoji} ${if (isBn) ev.titleBn else ev.titleEn} — ${if (isBn) ev.noteBn else ev.noteEn}",
@@ -349,16 +524,29 @@ fun BilingualCalendarScreen(
                     }
                 }
 
-                // Upcoming Events & Countdowns
+                // All Events & Countdowns (no truncation)
                 item {
-                    Text(
-                        text = strings.upcomingEventsTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.upcomingEventsTitle} (${allUpcomingEvents.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(onClick = { showAddEventDialog = true }) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.addEventButton)
+                        }
+                    }
                 }
 
-                items(upcomingEvents.take(16), key = { it.id }) { ev ->
+                items(allUpcomingEvents, key = { it.id }) { ev ->
+                    val isReminderOn = ev.id in prefs.calendarEventReminderIds
+                    val isCustom = ev.id.startsWith("custom_")
                     val countdownLabel = when {
                         ev.isToday -> if (isBn) "আজ" else "Today"
                         ev.daysUntil == 1 -> if (isBn) "আগামীকাল" else "Tomorrow"
@@ -369,39 +557,77 @@ fun BilingualCalendarScreen(
                         tonalElevation = 2.dp,
                         modifier = Modifier.fillMaxWidth().testTag("calendar_event_${ev.id}")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(ev.themeEmoji, style = MaterialTheme.typography.headlineMedium)
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = if (isBn) ev.titleBn else ev.titleEn,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${BanglaCalendarCalculator.englishMonthName(ev.gregorianMonth)} ${ev.gregorianDay}, ${ev.gregorianYear} · ${ev.banglaDate.formattedBn}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = if (isBn) ev.noteBn else ev.noteEn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (ev.isToday) SeverityLow.copy(alpha = 0.2f) else MaterialTheme.colorScheme.secondaryContainer
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = countdownLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
+                                Text(ev.themeEmoji, style = MaterialTheme.typography.headlineMedium)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (isBn) ev.titleBn else ev.titleEn,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "${BanglaCalendarCalculator.englishMonthName(ev.gregorianMonth)} ${ev.gregorianDay}, ${ev.gregorianYear} · ${ev.banglaDate.formattedBn}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = if (isBn) ev.noteBn else ev.noteEn,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (ev.isToday) SeverityLow.copy(alpha = 0.2f) else MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = countdownLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        val iso = String.format(java.util.Locale.US, "%04d-%02d-%02d", ev.gregorianYear, ev.gregorianMonth, ev.gregorianDay)
+                                        onPlanEventWeather(iso)
+                                    },
+                                    modifier = Modifier.testTag("calendar_plan_${ev.id}")
+                                ) {
+                                    Icon(Icons.Default.EventAvailable, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.planEventButton)
+                                }
+                                if (isCustom) {
+                                    IconButton(
+                                        onClick = { onDeleteCustomEvent(ev.id) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete custom event")
+                                    }
+                                }
+                                IconToggleButton(
+                                    checked = isReminderOn,
+                                    onCheckedChange = { onToggleEventReminder(ev, it) },
+                                    modifier = Modifier.size(48.dp).testTag("calendar_reminder_${ev.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isReminderOn) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                                        contentDescription = strings.reminderLabel,
+                                        tint = if (isReminderOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -409,4 +635,20 @@ fun BilingualCalendarScreen(
             }
         }
     }
+}
+
+private fun daysBetweenGregorian(
+    y1: Int, m1: Int, d1: Int,
+    y2: Int, m2: Int, d2: Int
+): Int {
+    val c1 = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(y1, m1 - 1, d1, 12, 0, 0)
+    }
+    val c2 = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(y2, m2 - 1, d2, 12, 0, 0)
+    }
+    val diffMs = c2.timeInMillis - c1.timeInMillis
+    return (diffMs / (24L * 3600L * 1000L)).toInt()
 }

@@ -188,8 +188,42 @@ data class NotificationSettings(
     val worldwideAlertsEnabled: Boolean = true,
     val astronomyRemindersEnabled: Boolean = true,
     val minSeverityRank: Int = 1,
-    val disasterRadiusKm: Int = 500
+    val disasterRadiusKm: Int = 500,
+    val ongoingWeatherNotification: Boolean = false
 )
+
+data class CustomMapLayerAddon(
+    val id: String,
+    val name: String,
+    val tileUrl: String,
+    val apiKey: String = "",
+    val opacity: Float = 0.78f,
+    val enabled: Boolean = true
+)
+
+data class CustomCalendarEvent(
+    val id: String,
+    val title: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val note: String = "",
+    val emoji: String = "📅"
+)
+
+object EmergencyContactCategories {
+    val ALL: List<String> = listOf(
+        "Doctor",
+        "Hospital",
+        "Ambulance",
+        "Police",
+        "Fire Fighter",
+        "Bomb Squad",
+        "Poison Control",
+        "Family / ICE",
+        "Other"
+    )
+}
 
 data class PersonalApiKeys(
     // Weather
@@ -241,7 +275,8 @@ data class PersonalEmergencyContact(
     val id: String,
     val name: String,
     val relationOrType: String,
-    val number: String
+    val number: String,
+    val category: String = "Other"
 )
 
 data class EmergencyProfile(
@@ -249,7 +284,8 @@ data class EmergencyProfile(
     val bloodGroup: String = "",
     val medicalNotes: String = "",
     val nearestShelter: String = "",
-    val customContacts: List<PersonalEmergencyContact> = emptyList()
+    val customContacts: List<PersonalEmergencyContact> = emptyList(),
+    val savedBuiltInIds: List<String> = emptyList()
 )
 
 data class UserPreferences(
@@ -290,5 +326,8 @@ data class UserPreferences(
     val emergencyProfile: EmergencyProfile = EmergencyProfile(),
     val enabledCalendarCategories: Set<CalendarEventCategory> = CalendarEventCategory.entries.toSet(),
     val gardenWateringReminderEnabled: Boolean = false,
-    val gardenPlantingReminderEnabled: Boolean = false
+    val gardenPlantingReminderEnabled: Boolean = false,
+    val customMapLayers: List<CustomMapLayerAddon> = emptyList(),
+    val customCalendarEvents: List<CustomCalendarEvent> = emptyList(),
+    val calendarEventReminderIds: Set<String> = emptySet()
 )

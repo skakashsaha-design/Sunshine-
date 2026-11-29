@@ -1,6 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.clickable
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -15,10 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.calc.GeoUtils
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.UiState
 import com.example.ui.theme.*
@@ -33,28 +35,42 @@ fun TripPlannerScreen(
     evaluateDay: (DailyForecast, TripActivityType, EventTimeWindow) -> TripEvaluation?,
     onSavePlan: (String, TripEvaluation) -> Unit,
     onDeletePlan: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialIsoDate: String? = null
 ) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val bundle = (weatherState as? UiState.Success)?.data
     val days = bundle?.daily.orEmpty()
 
-    var selectedDayIndex by remember(days) { mutableIntStateOf(0) }
+    val initialIdx = remember(days, initialIsoDate) {
+        if (initialIsoDate != null) days.indexOfFirst { it.isoDate == initialIsoDate }.coerceAtLeast(0) else 0
+    }
+    var selectedDayIndex by remember(days, initialIdx) { mutableIntStateOf(initialIdx) }
     var selectedActivity by remember { mutableStateOf(TripActivityType.OUTDOOR_EVENT_HOSTING) }
     var selectedWindow by remember { mutableStateOf(EventTimeWindow.FULL_DAY) }
     var customTitle by remember { mutableStateOf("") }
+    var guestCountInput by remember { mutableStateOf("") }
+    var venueNoteInput by remember { mutableStateOf("") }
+    var checkedPrepItems by remember(selectedDayIndex, selectedActivity, selectedWindow) { mutableStateOf(setOf<String>()) }
     var savedToast by remember { mutableStateOf(false) }
 
     val selectedDay = days.getOrNull(selectedDayIndex)
     val evaluation = remember(selectedDay, selectedActivity, selectedWindow, bundle) {
         if (selectedDay != null) evaluateDay(selectedDay, selectedActivity, selectedWindow) else null
     }
+    val bestDaysRanked = remember(days, selectedActivity, selectedWindow, bundle) {
+        days.mapIndexedNotNull { idx, d ->
+            evaluateDay(d, selectedActivity, selectedWindow)?.let { eval -> idx to eval }
+        }.sortedByDescending { it.second.score }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Trip & Event Host Planner") },
+                title = { Text(strings.tripPlannerTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -85,6 +101,29 @@ fun TripPlannerScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (bestDaysRanked.isNotEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier.fillMaxWidth().testTag("best_day_finder_card")
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(strings.bestDaysFinderTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(bestDaysRanked.take(5)) { (idx, ev) ->
+                                            FilterChip(
+                                                selected = selectedDayIndex == idx,
+                                                onClick = { selectedDayIndex = idx; savedToast = false },
+                                                label = { Text("${ev.isoDate.takeLast(5)} · ${ev.score}/100") }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -217,9 +256,21 @@ fun TripPlannerScreen(
                                     }
 
                                     HorizontalDivider()
-                                    Text("Host & Organizer Checklist", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("Interactive Organizer Checklist", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     evaluation.hostChecklist.forEach { tip ->
-                                        Text("✓ $tip", style = MaterialTheme.typography.bodyMedium)
+                                        val isDone = tip in checkedPrepItems
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = isDone,
+                                                onCheckedChange = { checked ->
+                                                    checkedPrepItems = if (checked) checkedPrepItems + tip else checkedPrepItems - tip
+                                                }
+                                            )
+                                            Text(tip, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                        }
                                     }
 
                                     OutlinedTextField(
@@ -230,20 +281,74 @@ fun TripPlannerScreen(
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = guestCountInput,
+                                            onValueChange = { guestCountInput = it },
+                                            label = { Text("Guests / Team Size") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedTextField(
+                                            value = venueNoteInput,
+                                            onValueChange = { venueNoteInput = it },
+                                            label = { Text("Venue / Backup Note") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
 
-                                    Button(
-                                        onClick = {
-                                            onSavePlan(customTitle, evaluation)
-                                            customTitle = ""
-                                            savedToast = true
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("trip_save_button")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(if (savedToast) "Saved to My Plans" else "Save Day Plan")
+                                        Button(
+                                            onClick = {
+                                                val fullTitle = buildString {
+                                                    append(customTitle.ifBlank { "${evaluation.activityType.label} Plan" })
+                                                    if (guestCountInput.isNotBlank()) append(" (${guestCountInput.trim()} guests)")
+                                                    if (venueNoteInput.isNotBlank()) append(" · ${venueNoteInput.trim()}")
+                                                }
+                                                onSavePlan(fullTitle, evaluation)
+                                                customTitle = ""
+                                                savedToast = true
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("trip_save_button")
+                                        ) {
+                                            Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (savedToast) "Saved ✓" else "Save Plan")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val shareBody = buildString {
+                                                    append("${customTitle.ifBlank { evaluation.activityType.label }} · ${evaluation.locationName}\n")
+                                                    append("Date: ${evaluation.isoDate} (${evaluation.timeWindow.label})\n")
+                                                    append("Verdict: ${evaluation.verdict.badge} (${evaluation.score}/100)\n")
+                                                    append("Best Window: ${evaluation.bestWindowLabel}\n")
+                                                    append("Weather: ${evaluation.tempSummary} · Rain ${evaluation.peakRainProbPercent}% · Gusts ${evaluation.peakWindGustKmh.roundToInt()} km/h\n")
+                                                    if (guestCountInput.isNotBlank()) append("Guests: ${guestCountInput.trim()}\n")
+                                                    if (venueNoteInput.isNotBlank()) append("Venue/Note: ${venueNoteInput.trim()}\n")
+                                                    append("Checklist:\n${evaluation.hostChecklist.joinToString("\n") { "- $it" }}")
+                                                }
+                                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_SUBJECT, "Event Weather Plan: ${evaluation.isoDate}")
+                                                    putExtra(Intent.EXTRA_TEXT, shareBody)
+                                                }
+                                                runCatching { context.startActivity(Intent.createChooser(intent, strings.shareLabel)) }
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("trip_share_button")
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(strings.shareLabel)
+                                        }
                                     }
                                 }
                             }

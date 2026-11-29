@@ -370,7 +370,7 @@ class UpgradedFeaturesUnitAndRobolectricTest {
                 PlantRecommendation(PlantCatalogDataset.allPlants.first { it.category == PlantCategory.HERB }, 92, true, "Peak Monsoon Herb", "উপযুক্ত")
             )
         )
-        var wateringState = true
+        var wateringState = false
 
         composeRule.setContent {
             MaterialTheme {
@@ -389,7 +389,7 @@ class UpgradedFeaturesUnitAndRobolectricTest {
         composeRule.onNodeWithText("Rain Hold").assertIsDisplayed()
         composeRule.onNodeWithTag("garden_screen_list").performScrollToNode(hasTestTag("garden_watering_reminder_switch"))
         composeRule.onNodeWithTag("garden_watering_reminder_switch").performClick()
-        assertFalse(wateringState)
+        assertTrue(wateringState)
         composeRule.onNodeWithTag("garden_screen_list").performScrollToNode(hasTestTag("garden_categories_row"))
         composeRule.onNodeWithTag("garden_categories_row").performScrollToNode(hasTestTag("garden_cat_herb"))
         composeRule.onNodeWithTag("garden_cat_herb").performClick()

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,11 +13,13 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -46,6 +49,7 @@ fun WeatherDetailScreen(
     prefs: UserPreferences,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
     val cur = bundle.current
@@ -188,6 +192,25 @@ fun WeatherDetailScreen(
                                     text = "${obs.source} · Reported ${obs.observationTimeIso.ifBlank { "Recent" }}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
+                                FilledTonalButton(
+                                    onClick = {
+                                        val body = formatObservationShareText(bundle.location.name, obs, prefs)
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "Local Observation: ${obs.stationIcao} (${bundle.location.name})")
+                                            putExtra(Intent.EXTRA_TEXT, body)
+                                        }
+                                        runCatching { context.startActivity(Intent.createChooser(shareIntent, strings.shareObservationLabel)) }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("share_local_observation_btn")
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(strings.shareObservationLabel)
+                                }
                             }
                         }
                     }
@@ -244,11 +267,32 @@ fun WeatherDetailScreen(
                                                 text = "Temp ${GeoUtils.formatTemperature(st.tempC, prefs.temperatureUnit)} · Wind ${GeoUtils.formatWind(st.windSpeedKmh, prefs.windUnit)} (${GeoUtils.compassDirection(st.windDirDeg)}) · Pressure ${GeoUtils.formatPressure(st.pressureHpa, prefs.pressureUnit)} · Vis ${GeoUtils.formatVisibility(st.visibilityKm, prefs.visibilityUnit)}",
                                                 style = MaterialTheme.typography.bodySmall
                                             )
-                                            Text(
-                                                text = "${st.weatherText} · ${st.observationTimeIso.ifBlank { st.source }}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${st.weatherText} · ${st.observationTimeIso.ifBlank { st.source }}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        val body = formatObservationShareText(bundle.location.name, st, prefs)
+                                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(Intent.EXTRA_SUBJECT, "Station Observation: ${st.stationIcao}")
+                                                            putExtra(Intent.EXTRA_TEXT, body)
+                                                        }
+                                                        runCatching { context.startActivity(Intent.createChooser(shareIntent, strings.shareObservationLabel)) }
+                                                    },
+                                                    modifier = Modifier.size(48.dp).testTag("share_nearby_station_${st.stationIcao}")
+                                                ) {
+                                                    Icon(Icons.Default.Share, contentDescription = "${strings.shareObservationLabel} ${st.stationIcao}")
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -363,4 +407,29 @@ fun WeatherDetailScreen(
             }
         )
     }
+}
+
+internal fun formatObservationShareText(
+    cityName: String,
+    obs: LocalStationObservation,
+    prefs: UserPreferences
+): String = buildString {
+    appendLine("Local Station Observation · ${obs.stationIcao} ($cityName)")
+    appendLine("${obs.stationName} (${String.format(Locale.US, "%.1f", obs.distanceKm)} km)")
+    appendLine(
+        "Temp: ${GeoUtils.formatTemperature(obs.tempC, prefs.temperatureUnit)} | " +
+            "Dewpoint: ${GeoUtils.formatTemperature(obs.dewpointC, prefs.temperatureUnit)}"
+    )
+    appendLine(
+        "Wind: ${GeoUtils.formatWind(obs.windSpeedKmh, prefs.windUnit)} (${GeoUtils.compassDirection(obs.windDirDeg)}) | " +
+            "Pressure: ${GeoUtils.formatPressure(obs.pressureHpa, prefs.pressureUnit)}"
+    )
+    appendLine(
+        "Visibility: ${GeoUtils.formatVisibility(obs.visibilityKm, prefs.visibilityUnit)} | " +
+            "Conditions: ${obs.weatherText.ifBlank { obs.flightCategory ?: "Surface" }}"
+    )
+    if (obs.rawMetar.isNotBlank()) {
+        appendLine("METAR: ${obs.rawMetar}")
+    }
+    append("Source: ${obs.source} (${obs.observationTimeIso.ifBlank { "Recent" }})")
 }

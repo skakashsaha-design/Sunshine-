@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +31,7 @@ import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.UiState
 import com.example.ui.components.AnimatedWeatherIcon
+import com.example.ui.components.InteractiveTempPrecipChart
 import com.example.ui.components.OriginBadge
 import com.example.ui.components.SeverityChip
 import com.example.ui.components.SkyPulseLogo
@@ -65,6 +68,7 @@ fun HomeScreen(
     onOpenCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
     var locationMenuOpen by remember { mutableStateOf(false) }
@@ -495,6 +499,38 @@ fun HomeScreen(
                                             }
                                         }
                                     }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (prefs.language == AppLanguage.BENGALI) {
+                                                "তাপমাত্রা ও বৃষ্টির সম্ভাবনা গ্রাফ"
+                                            } else {
+                                                "24h Temperature & Rain Probability"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = cardFg
+                                        )
+                                        Icon(
+                                            Icons.Default.ShowChart,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    InteractiveTempPrecipChart(
+                                        hourly = bundle.hourly,
+                                        temperatureUnit = prefs.temperatureUnit,
+                                        timeFormat = prefs.timeFormat,
+                                        modifier = Modifier.testTag("home_hourly_dual_chart")
+                                    )
                                 }
                             }
                         }
@@ -850,6 +886,20 @@ fun HomeScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val body = formatObservationShareText(bundle.location.name, obs, prefs)
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, "Local Observation: ${obs.stationIcao} (${bundle.location.name})")
+                                                putExtra(Intent.EXTRA_TEXT, body)
+                                            }
+                                            runCatching { context.startActivity(Intent.createChooser(shareIntent, strings.shareObservationLabel)) }
+                                        },
+                                        modifier = Modifier.size(48.dp).testTag("home_share_local_observation_btn")
+                                    ) {
+                                        Icon(Icons.Default.Share, contentDescription = strings.shareObservationLabel)
                                     }
                                     Icon(Icons.Default.ChevronRight, contentDescription = "View station telemetry")
                                 }

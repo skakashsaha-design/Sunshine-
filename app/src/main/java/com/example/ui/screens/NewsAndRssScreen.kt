@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.NewsFeedSource
 import com.example.domain.model.WeatherNewsArticle
@@ -44,6 +45,7 @@ fun NewsAndRssScreen(
     activeLocationName: String? = null
 ) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var speakingArticleId by remember { mutableStateOf<String?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -117,8 +119,8 @@ fun NewsAndRssScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (!activeLocationName.isNullOrBlank()) "News · $activeLocationName & Global"
-                        else "Local, Weather & Disaster News"
+                        if (!activeLocationName.isNullOrBlank()) "${strings.newsRssTitle} · $activeLocationName"
+                        else strings.newsRssTitle
                     )
                 },
                 navigationIcon = {
@@ -144,7 +146,7 @@ fun NewsAndRssScreen(
                         }
                     }
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh news")
+                        Icon(Icons.Default.Refresh, contentDescription = strings.refreshLabel)
                     }
                 }
             )

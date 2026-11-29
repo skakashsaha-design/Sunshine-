@@ -14,7 +14,9 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 class RssNewsService(private val client: NetworkClient) {
 
@@ -42,17 +44,17 @@ class RssNewsService(private val client: NetworkClient) {
         val localGl = localCc ?: gl
         val localCeid = if (localCc != null) "$localCc:${language.code.substringBefore("-")}" else ceid
 
-        val qWeather = URLEncoder.encode("weather cyclone storm rain snow forecast", "UTF-8")
-        val qDisaster = URLEncoder.encode("earthquake tsunami wildfire flood landslide cyclone disaster", "UTF-8")
-        val qBd = URLEncoder.encode("Bangladesh BMD weather cyclone flood disaster", "UTF-8")
+        val qWeather = URLEncoder.encode("weather OR cyclone OR storm OR rain OR heatwave when:2d", "UTF-8")
+        val qDisaster = URLEncoder.encode("earthquake OR tsunami OR wildfire OR flood OR landslide OR cyclone when:2d", "UTF-8")
+        val qBd = URLEncoder.encode("Bangladesh BMD OR cyclone OR flood OR weather when:3d", "UTF-8")
 
         val list = mutableListOf<NewsFeedSource>()
 
         if (location != null) {
             val cityToken = location.name.trim()
             val countryToken = location.country.ifBlank { cityToken }.trim()
-            val qLocalWeather = URLEncoder.encode("\"$cityToken\" weather OR rain OR storm OR forecast", "UTF-8")
-            val qLocalDisaster = URLEncoder.encode("\"$countryToken\" OR \"$cityToken\" earthquake OR flood OR cyclone OR disaster", "UTF-8")
+            val qLocalWeather = URLEncoder.encode("\"$cityToken\" weather OR rain OR storm OR forecast when:3d", "UTF-8")
+            val qLocalDisaster = URLEncoder.encode("\"$countryToken\" OR \"$cityToken\" earthquake OR flood OR cyclone OR disaster when:3d", "UTF-8")
             list += NewsFeedSource(
                 id = "gnews_local_${location.id}_${language.code}",
                 title = "Local News · $cityToken",
@@ -121,7 +123,8 @@ class RssNewsService(private val client: NetworkClient) {
         customFeeds: List<NewsFeedSource>,
         newsApiKey: String = "",
         extraFeedUrl: String = "",
-        location: SavedLocation? = null
+        location: SavedLocation? = null,
+        forceRefresh: Boolean = true
     ): List<WeatherNewsArticle> = withContext(Dispatchers.IO) {
         val extraSource = extraFeedUrl.trim().takeIf { it.isNotBlank() }?.let { url ->
             listOf(
@@ -139,20 +142,27 @@ class RssNewsService(private val client: NetworkClient) {
             val rssAsync = sources.map { src ->
                 async {
                     val xml = client.getString(
-                        src.url,
-                        headers = mapOf("Accept" to "application/rss+xml, application/atom+xml, application/xml, text/xml")
+                        url = src.url,
+                        headers = mapOf("Accept" to "application/rss+xml, application/atom+xml, application/xml, text/xml"),
+                        bypassCache = forceRefresh,
+                        timeoutMs = 4500L
                     ).getOrNull() ?: return@async emptyList()
-                    parseFeedXml(xml, src.title, src.category).take(8)
+                    parseFeedXml(xml, src.title, src.category).take(10)
                 }
             }
             val gnewsAsync = async {
                 val cleanKey = newsApiKey.trim()
                 if (!cleanKey.isConfiguredApiKey()) return@async emptyList()
-                val gnewsUrl = "https://gnews.io/api/v4/search?q=weather%20OR%20cyclone%20OR%20earthquake&lang=${language.code}&max=8&apikey=$cleanKey"
-                val json = client.getString(gnewsUrl).getOrNull() ?: return@async emptyList()
+                val gnewsUrl = "https://gnews.io/api/v4/search?q=weather%20OR%20cyclone%20OR%20earthquake&lang=${language.code}&sortby=publishedAt&max=10&apikey=$cleanKey"
+                val json = client.getString(
+                    url = gnewsUrl,
+                    bypassCache = forceRefresh,
+                    timeoutMs = 4500L
+                ).getOrNull() ?: return@async emptyList()
                 parseGNewsJson(json)
             }
             (rssAsync.awaitAll().flatten() + gnewsAsync.await())
+                .sortedByDescending { it.timestampEpochMs }
                 .distinctBy { it.title.lowercase(Locale.US).take(60) }
         }
     }
@@ -166,15 +176,18 @@ class RssNewsService(private val client: NetworkClient) {
                 val title = a.optString("title", "").trim()
                 if (title.isBlank()) continue
                 val sourceName = a.optJSONObject("source")?.optString("name", "GNews") ?: "GNews"
+                val rawDate = a.optString("publishedAt", "")
+                val epoch = parseEpochMs(rawDate)
                 add(
                     WeatherNewsArticle(
                         id = "gnews_api_$i",
                         title = title,
                         source = sourceName,
-                        publishedAt = simplifyDate(a.optString("publishedAt", "")),
+                        publishedAt = formatPublishedLabel(rawDate, epoch),
                         summary = a.optString("description", "").take(240),
                         category = "Weather API",
-                        link = a.optString("url", "")
+                        link = a.optString("url", ""),
+                        timestampEpochMs = epoch
                     )
                 )
             }
@@ -242,14 +255,16 @@ class RssNewsService(private val client: NetworkClient) {
                                     val cleanSummary = summary.ifBlank {
                                         "$category headline from $itemSource. Tap to open full article or listen with Text-to-Speech."
                                     }.take(260)
+                                    val epoch = parseEpochMs(pubDate)
                                     articles += WeatherNewsArticle(
                                         id = (link.ifBlank { title }).hashCode().toString(),
                                         title = title,
                                         source = itemSource,
-                                        publishedAt = simplifyDate(pubDate),
+                                        publishedAt = formatPublishedLabel(pubDate, epoch),
                                         summary = cleanSummary,
                                         category = category,
-                                        link = link
+                                        link = link,
+                                        timestampEpochMs = epoch
                                     )
                                 }
                             }
@@ -258,7 +273,7 @@ class RssNewsService(private val client: NetworkClient) {
                     event = parser.next()
                 }
             }
-            return articles
+            return articles.sortedByDescending { it.timestampEpochMs }
         }
 
         private fun readSafeText(parser: XmlPullParser): String {
@@ -283,7 +298,36 @@ class RssNewsService(private val client: NetworkClient) {
             return noTags.replace(Regex("\\s+"), " ").trim()
         }
 
-        private fun simplifyDate(raw: String): String {
+        fun parseEpochMs(raw: String): Long {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return 0L
+            val patterns = listOf(
+                "EEE, dd MMM yyyy HH:mm:ss Z",
+                "EEE, dd MMM yyyy HH:mm:ss zzz",
+                "dd MMM yyyy HH:mm:ss Z",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd HH:mm:ss"
+            )
+            for (pat in patterns) {
+                val parsed = runCatching {
+                    SimpleDateFormat(pat, Locale.US).apply {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }.parse(trimmed)?.time
+                }.getOrNull()
+                if (parsed != null && parsed > 0L) return parsed
+            }
+            return 0L
+        }
+
+        private fun formatPublishedLabel(raw: String, epochMs: Long): String {
+            if (epochMs > 0L) {
+                val diffMin = ((System.currentTimeMillis() - epochMs) / 60_000L)
+                if (diffMin in 0..59) return if (diffMin <= 1) "Just now" else "${diffMin}m ago"
+                if (diffMin in 60..(24 * 60 - 1)) return "${diffMin / 60}h ago"
+                if (diffMin in (24 * 60)..(7 * 24 * 60)) return "${diffMin / (24 * 60)}d ago"
+            }
             if (raw.isBlank()) return "Recent"
             return raw.replace(" +0000", "").replace(" GMT", "").take(22)
         }
