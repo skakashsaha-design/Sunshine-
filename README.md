@@ -103,5 +103,6 @@ gradle :app:assembleDebug
 
 ## 👨‍💻 Developer
 
-- **Developer**: Arko Saha (`skakashsaha@gmail.com`) · 
+- **Developer**: Arko Saha (`skakashsaha@gmail.com`)  
 Origin (Bangladesh 🇧🇩)
+Telegram https://t.me/+3YxmuB2BSyI2MmI1
