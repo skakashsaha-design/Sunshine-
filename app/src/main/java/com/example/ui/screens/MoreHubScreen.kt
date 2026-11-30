@@ -57,7 +57,9 @@ fun MoreHubScreen(
     onOpenCalendar: () -> Unit = {},
     onToggleSound: (AmbientSoundType) -> Unit,
     onSendTestNotification: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenNotes: () -> Unit = {},
+    onOpenClockTools: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -93,8 +95,10 @@ fun MoreHubScreen(
             item { MoreHubRow("Model Comparison & Confidence", "Compare ECMWF, GFS, ICON, JMA, GEM & ensemble spread", Icons.Default.Insights, onOpenModels, "more_models") }
             item { MoreHubRow(strings.gardenTitle, strings.gardenSubtitle, Icons.Default.Spa, onOpenGarden, "more_garden") }
             item { MoreHubRow(strings.calendarTitle, strings.calendarSubtitle, Icons.Default.DateRange, onOpenCalendar, "more_calendar") }
+            item { MoreHubRow("Notes & Field Journal", "Weather logs, garden notes, pinned checklists & snapshots", Icons.Default.EditNote, onOpenNotes, "more_notes") }
+            item { MoreHubRow("Clock, World Time, Alarm & Timer", "Live analog/digital clock, time zones, alarms, timer & stopwatch", Icons.Default.AccessTime, onOpenClockTools, "more_clock_tools") }
             item { MoreHubRow(stringResource(R.string.title_aqi), "US/EU AQI, pollutants & best outdoor hours", Icons.Default.Air, onOpenAqi, "more_aqi") }
-            item { MoreHubRow(strings.starMapTitle, "Sun path, moon phase, stars, planets & meteor showers", Icons.Default.NightsStay, onOpenAstronomy, "more_astronomy") }
+            item { MoreHubRow(strings.starMapTitle, "Sun path, moon phase, stars, Solar System & meteor showers", Icons.Default.NightsStay, onOpenAstronomy, "more_astronomy") }
 
             item { HubCategoryLabel(strings.emergencySystemsCategory) }
             item { MoreHubRow(strings.disasterTipsTitle, strings.disasterTipsSubtitle, Icons.Default.HealthAndSafety, onOpenDisasterTips, "more_disaster_tips") }

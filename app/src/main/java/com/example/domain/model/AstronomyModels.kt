@@ -124,6 +124,24 @@ data class MeteorShowerInfo(
     val isActiveNow: Boolean
 )
 
+data class SolarSystemPlanet(
+    val id: String,
+    val name: String,
+    val nameBn: String,
+    val symbol: String,
+    val colorArgb: Long,
+    val semiMajorAxisAu: Double,
+    val orbitalAngleDeg: Double,
+    val distanceFromEarthAu: Double,
+    val orbitalPeriodDays: Double,
+    val relativeSize: Float,
+    val hasRings: Boolean = false,
+    val moonsCount: Int = 0,
+    val isInnerPlanet: Boolean = true,
+    val summaryEn: String,
+    val summaryBn: String
+)
+
 data class SkyMapData(
     val epochMs: Long,
     val localSiderealTimeStr: String,
@@ -134,7 +152,8 @@ data class SkyMapData(
     val moonNormY: Float,
     val sunNormX: Float,
     val sunNormY: Float,
-    val meteorShowers: List<MeteorShowerInfo>
+    val meteorShowers: List<MeteorShowerInfo>,
+    val solarSystemPlanets: List<SolarSystemPlanet> = emptyList()
 )
 
 data class AstronomySnapshot(

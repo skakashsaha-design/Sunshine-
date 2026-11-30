@@ -344,7 +344,9 @@ class UserRequestV11UnitAndRobolectricTest {
         composeRule.onNodeWithTag("emergency_numbers_list").performScrollToNode(hasTestTag("emergency_search_input"))
         composeRule.onNodeWithTag("emergency_search_input").performTextInput("16263")
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("emergency_numbers_list").performScrollToNode(hasTestTag("emergency_search_count"))
         composeRule.onNodeWithTag("emergency_search_count").assertIsDisplayed()
+        composeRule.onNodeWithTag("emergency_numbers_list").performScrollToNode(androidx.compose.ui.test.hasText("🇧🇩 Shastho Batayon (DGHS)"))
         composeRule.onNodeWithText("🇧🇩 Shastho Batayon (DGHS)").assertIsDisplayed()
     }
 }

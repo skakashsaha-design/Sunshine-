@@ -45,7 +45,11 @@ class MainActivity : ComponentActivity() {
             val viewModel: MainViewModel = viewModel()
             val prefs by viewModel.preferences.collectAsStateWithLifecycle()
             val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
-            val isNight = (weatherState as? UiState.Success)?.data?.current?.isDay == false
+            val runtimePerf by viewModel.runtimePerformance.collectAsStateWithLifecycle()
+            val curWeather = (weatherState as? UiState.Success)?.data?.current
+            val isNight = curWeather?.isDay == false
+            val weatherCondition = curWeather?.condition ?: com.example.domain.model.WeatherCondition.PARTLY_CLOUDY
+            val temperatureC = curWeather?.temperatureC
 
             val baseContext = LocalContext.current
             val baseConfig = LocalConfiguration.current
@@ -76,7 +80,10 @@ class MainActivity : ComponentActivity() {
                 SkyPulseTheme(
                     appearance = prefs.themeAppearance,
                     fontStyle = prefs.fontStyle,
-                    isNight = isNight
+                    isNight = isNight,
+                    weatherCondition = weatherCondition,
+                    temperatureC = temperatureC,
+                    batterySaverEnabled = runtimePerf.isBatterySaverActive
                 ) {
                     SkyPulseRoot(viewModel = viewModel)
                 }

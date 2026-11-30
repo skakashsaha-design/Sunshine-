@@ -92,8 +92,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val tripPlans: StateFlow<List<SavedTripPlan>> = container.weatherRepository.observeTripPlans()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val notes: StateFlow<List<WeatherNote>> = container.weatherRepository.observeNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val alarms: StateFlow<List<AlarmItem>> = container.weatherRepository.observeAlarms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _cacheStats = MutableStateFlow(CacheStats(payloadCount = 0, totalBytes = 0L))
+    val cacheStats: StateFlow<CacheStats> = _cacheStats.asStateFlow()
+
+    private val _calendarPublicHolidays = MutableStateFlow<List<CalendarEventItem>>(emptyList())
+    val calendarPublicHolidays: StateFlow<List<CalendarEventItem>> = _calendarPublicHolidays.asStateFlow()
+
+    private val _isRefreshingCalendar = MutableStateFlow(false)
+    val isRefreshingCalendar: StateFlow<Boolean> = _isRefreshingCalendar.asStateFlow()
+
     val runtimePerformance: StateFlow<RuntimePerformanceProfile> = preferences
-        .map { PerformanceHelper.resolveProfile(app, it.performanceMode, it.animationLevel) }
+        .map {
+            PerformanceHelper.resolveProfile(
+                context = app,
+                mode = it.performanceMode,
+                requestedAnim = it.animationLevel,
+                batterySaverEnabled = it.batterySaverEnabled,
+                autoBatterySaverOnLowBattery = it.autoBatterySaverOnLowBattery
+            )
+        }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -804,6 +827,141 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     body = body
                 )
             }
+        }
+    }
+
+    fun updateBatterySaver(enabled: Boolean, autoOnLow: Boolean) {
+        viewModelScope.launch {
+            container.preferencesManager.updateBatterySaver(enabled, autoOnLow)
+        }
+    }
+
+    fun refreshCacheStats() {
+        viewModelScope.launch {
+            _cacheStats.value = container.weatherRepository.getCacheStats(app.cacheDir)
+        }
+    }
+
+    fun clearAllCaches(onDone: (CacheStats) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = container.weatherRepository.clearAllAppCaches(app.cacheDir)
+            _cacheStats.value = updated
+            onDone(updated)
+        }
+    }
+
+    fun saveNote(
+        existingId: String?,
+        title: String,
+        content: String,
+        category: NoteCategory,
+        attachWeatherSnapshot: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        val weather = (_weatherState.value as? UiState.Success)?.data
+        val snapText = if (attachWeatherSnapshot && weather != null) {
+            val t = com.example.domain.calc.GeoUtils.formatTemperature(weather.current.temperatureC, preferences.value.temperatureUnit)
+            "${weather.location.name}: $t · ${weather.current.conditionLabel}"
+        } else null
+        val prev = existingId?.let { id -> notes.value.firstOrNull { it.id == id } }
+        val note = WeatherNote(
+            id = existingId ?: "note_$now",
+            title = title.trim().ifBlank { "Weather Note" },
+            content = content.trim(),
+            category = category,
+            isPinned = prev?.isPinned ?: false,
+            weatherSnapshot = snapText ?: prev?.weatherSnapshot,
+            locationName = weather?.location?.name ?: _activeLocation.value?.name ?: prev?.locationName,
+            createdAtEpochMs = prev?.createdAtEpochMs ?: now,
+            updatedAtEpochMs = now
+        )
+        viewModelScope.launch {
+            container.weatherRepository.upsertNote(note)
+        }
+    }
+
+    fun togglePinNote(note: WeatherNote) {
+        viewModelScope.launch {
+            container.weatherRepository.upsertNote(note.copy(isPinned = !note.isPinned, updatedAtEpochMs = System.currentTimeMillis()))
+        }
+    }
+
+    fun deleteNote(id: String) {
+        viewModelScope.launch {
+            container.weatherRepository.deleteNote(id)
+        }
+    }
+
+    fun upsertAlarm(hour: Int, minute: Int, label: String, soundEnabled: Boolean, existingId: String? = null) {
+        val now = System.currentTimeMillis()
+        val item = AlarmItem(
+            id = existingId ?: "alarm_$now",
+            hour = hour.coerceIn(0, 23),
+            minute = minute.coerceIn(0, 59),
+            label = label.trim().ifBlank { "SkyPulse Alarm" },
+            enabled = true,
+            soundEnabled = soundEnabled,
+            createdAtEpochMs = now
+        )
+        viewModelScope.launch {
+            container.weatherRepository.upsertAlarm(item)
+            com.example.notification.AlarmScheduler.scheduleAlarm(app, item)
+        }
+    }
+
+    fun toggleAlarm(alarm: AlarmItem, enabled: Boolean) {
+        val updated = alarm.copy(enabled = enabled)
+        viewModelScope.launch {
+            container.weatherRepository.upsertAlarm(updated)
+            com.example.notification.AlarmScheduler.scheduleAlarm(app, updated)
+        }
+    }
+
+    fun deleteAlarm(id: String) {
+        viewModelScope.launch {
+            com.example.notification.AlarmScheduler.cancelAlarm(app, id)
+            container.weatherRepository.deleteAlarm(id)
+        }
+    }
+
+    fun fireTimerDoneNotification(label: String = "Countdown Timer") {
+        container.notificationHelper.dispatchAlarmOrTimerNotification(
+            id = 4088,
+            title = "⏱️ $label Complete",
+            body = "Your SkyPulse countdown timer has finished.",
+            playSound = true
+        )
+    }
+
+    fun addWorldClockCity(zoneId: String) {
+        val clean = zoneId.trim()
+        if (clean.isBlank()) return
+        val cur = preferences.value.worldClockTimezones
+        if (clean in cur) return
+        viewModelScope.launch {
+            container.preferencesManager.updateWorldClockTimezones(cur + clean)
+        }
+    }
+
+    fun removeWorldClockCity(zoneId: String) {
+        val next = preferences.value.worldClockTimezones.filterNot { it == zoneId }
+        viewModelScope.launch {
+            container.preferencesManager.updateWorldClockTimezones(next)
+        }
+    }
+
+    fun refreshCalendarEvents(year: Int) {
+        val cc = _activeLocation.value?.countryCode ?: "BD"
+        val cal = java.util.Calendar.getInstance()
+        val ty = cal.get(java.util.Calendar.YEAR)
+        val tm = cal.get(java.util.Calendar.MONTH) + 1
+        val td = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        viewModelScope.launch {
+            _isRefreshingCalendar.value = true
+            val fetched = container.weatherRepository.fetchPublicHolidays(year, cc, ty, tm, td)
+            val nextYear = container.weatherRepository.fetchPublicHolidays(year + 1, cc, ty, tm, td)
+            _calendarPublicHolidays.value = (fetched + nextYear).distinctBy { it.id }
+            _isRefreshingCalendar.value = false
         }
     }
 }

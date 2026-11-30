@@ -25,6 +25,9 @@ class PreferencesManager(private val context: Context) {
     private val customEventListAdapter = moshi.adapter<List<CustomCalendarEvent>>(
         Types.newParameterizedType(List::class.java, CustomCalendarEvent::class.java)
     )
+    private val stringListAdapter = moshi.adapter<List<String>>(
+        Types.newParameterizedType(List::class.java, String::class.java)
+    )
 
     private object Keys {
         val LANGUAGE = stringPreferencesKey("language")
@@ -119,6 +122,9 @@ class PreferencesManager(private val context: Context) {
         val CUSTOM_MAP_LAYERS_JSON = stringPreferencesKey("custom_map_layers_json")
         val CUSTOM_CALENDAR_EVENTS_JSON = stringPreferencesKey("custom_calendar_events_json")
         val CALENDAR_EVENT_REMINDERS = stringSetPreferencesKey("calendar_event_reminders")
+        val BATTERY_SAVER_ENABLED = booleanPreferencesKey("battery_saver_enabled")
+        val AUTO_BATTERY_SAVER = booleanPreferencesKey("auto_battery_saver")
+        val WORLD_CLOCK_ZONES_JSON = stringPreferencesKey("world_clock_zones_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data
@@ -227,7 +233,12 @@ class PreferencesManager(private val context: Context) {
                 customCalendarEvents = p[Keys.CUSTOM_CALENDAR_EVENTS_JSON]?.let { raw ->
                     runCatching { customEventListAdapter.fromJson(raw) }.getOrNull()
                 } ?: emptyList(),
-                calendarEventReminderIds = p[Keys.CALENDAR_EVENT_REMINDERS] ?: emptySet()
+                calendarEventReminderIds = p[Keys.CALENDAR_EVENT_REMINDERS] ?: emptySet(),
+                batterySaverEnabled = p[Keys.BATTERY_SAVER_ENABLED] ?: false,
+                autoBatterySaverOnLowBattery = p[Keys.AUTO_BATTERY_SAVER] ?: true,
+                worldClockTimezones = p[Keys.WORLD_CLOCK_ZONES_JSON]?.let { raw ->
+                    runCatching { stringListAdapter.fromJson(raw) }.getOrNull()
+                } ?: listOf("Asia/Dhaka", "Europe/London", "America/New_York", "Asia/Tokyo", "Asia/Riyadh", "Australia/Sydney")
             )
         }
 
@@ -379,6 +390,15 @@ class PreferencesManager(private val context: Context) {
         val cur = prefs[Keys.CALENDAR_EVENT_REMINDERS]?.toMutableSet() ?: mutableSetOf()
         if (enabled) cur.add(eventId) else cur.remove(eventId)
         prefs[Keys.CALENDAR_EVENT_REMINDERS] = cur
+    }
+
+    suspend fun updateBatterySaver(enabled: Boolean, autoOnLowBattery: Boolean) = edit {
+        it[Keys.BATTERY_SAVER_ENABLED] = enabled
+        it[Keys.AUTO_BATTERY_SAVER] = autoOnLowBattery
+    }
+
+    suspend fun updateWorldClockTimezones(zones: List<String>) = edit {
+        it[Keys.WORLD_CLOCK_ZONES_JSON] = stringListAdapter.toJson(zones.distinct())
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {

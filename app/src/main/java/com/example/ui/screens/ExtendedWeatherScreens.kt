@@ -823,8 +823,8 @@ fun EmergencyNumbersScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("$flag ${s.service}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                            Text("${s.countryName} · ${s.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("$flag ${s.organization}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                            Text("${s.countryName} · ${s.service} · ${s.category}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         IconButton(
                                             onClick = { toggleSavedBuiltIn(s) },
@@ -962,8 +962,8 @@ fun EmergencyNumbersScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("$flag ${e.service}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("${e.countryName} · ${e.organization} · ${e.category}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("$flag ${e.organization}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("${e.countryName} · ${e.service} · ${e.category}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Source: ${e.source} · Verified ${e.verifiedDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(
@@ -974,7 +974,7 @@ fun EmergencyNumbersScreen(
                             ) {
                                 Icon(
                                     imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    contentDescription = if (isSaved) "Remove ${e.service} from saved" else "Save ${e.service} number",
+                                    contentDescription = if (isSaved) "Remove ${e.organization} from saved" else "Save ${e.organization} number",
                                     tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }

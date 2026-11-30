@@ -1,11 +1,15 @@
 package com.example.data.repository
 
 import com.example.BuildConfig
+import com.example.data.local.AlarmEntity
 import com.example.data.local.AstronomyReminderEntity
 import com.example.data.local.CachedPayloadEntity
 import com.example.data.local.CustomRssFeedEntity
+import com.example.data.local.NoteEntity
 import com.example.data.local.SkyPulseDao
 import com.example.data.remote.*
+import com.example.domain.calc.BanglaCalendarCalculator
+import com.example.domain.calc.HijriCalendarCalculator
 import com.example.domain.calc.MeteorologyCalculator
 import com.example.domain.model.*
 import com.squareup.moshi.Moshi
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -285,6 +290,9 @@ class WeatherRepository(
                 (prefs.autoProvider && fallbackReason != null)
             )
 
+        val enrichedHourly = enrichHourlyForecast(winningSnapshot.hourly)
+        val enrichedDaily = enrichDailyForecast(winningSnapshot.daily, enrichedHourly)
+
         val bundle = WeatherBundle(
             location = location,
             activeProvider = winningSnapshot.providerId,
@@ -294,8 +302,8 @@ class WeatherRepository(
             isOfflineCache = false,
             lastUpdatedEpochMs = winningSnapshot.fetchedEpochMs,
             current = winningSnapshot.current,
-            hourly = winningSnapshot.hourly,
-            daily = winningSnapshot.daily,
+            hourly = enrichedHourly,
+            daily = enrichedDaily,
             insights = insights,
             summaryLines = summary,
             dailyAdvisorLines = advisor,
@@ -553,12 +561,20 @@ class WeatherRepository(
             Triple("Open-Meteo Weather", "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m", "No key required"),
             Triple("MET Norway", "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=$lat&lon=$lon", "No key required"),
             Triple("Open-Meteo AQI", "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi", "Air quality feed"),
+            Triple("Open-Meteo Marine", "https://marine-api.open-meteo.com/v1/marine?latitude=$lat&longitude=$lon&hourly=wave_height", "Wave & swell model"),
             Triple("RainViewer Radar & IR", "https://api.rainviewer.com/public/weather-maps.json", "Global radar + IR satellite"),
             Triple("USGS Earthquakes", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson", "Seismic telemetry"),
             Triple("NASA EONET", "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=5", "Global natural hazards"),
             Triple("GDACS Alerts", "https://www.gdacs.org/xml/rss.xml", "Cyclones / floods / earthquakes"),
             Triple("NOAA NWS Alerts", "https://api.weather.gov/alerts/active?point=$lat,$lon", "Official CAP weather alerts"),
-            Triple("Aviation METAR", "https://aviationweather.gov/api/data/metar?format=json&bbox=${location.longitude - 1},${location.latitude - 1},${location.longitude + 1},${location.latitude + 1}", "Airport METAR stations")
+            Triple("NOAA SWPC Space Weather", "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", "Kp geomagnetic aurora index"),
+            Triple("Aviation METAR", "https://aviationweather.gov/api/data/metar?format=json&bbox=${location.longitude - 1},${location.latitude - 1},${location.longitude + 1},${location.latitude + 1}", "Airport METAR stations"),
+            Triple("Open-Meteo Geocoding", "https://geocoding-api.open-meteo.com/v1/search?name=Dhaka&count=1", "Location search API"),
+            Triple("OSM Nominatim Geocode", "https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lon&format=json", "Reverse geocoding"),
+            Triple("OpenStreetMap Tiles", "https://tile.openstreetmap.org/2/2/1.png", "Standard vector-raster tile"),
+            Triple("CARTO Dark Matter Tiles", "https://basemaps.cartocdn.com/dark_all/2/2/1.png", "Built-in monochrome base map"),
+            Triple("Google News Weather RSS", "https://news.google.com/rss/search?q=weather+storm&hl=en-US&gl=US&ceid=US:en", "Live regional weather news"),
+            Triple("Nager.Date Public Holidays", "https://date.nager.at/api/v3/PublicHolidays/2026/${(location.countryCode ?: "US").uppercase(Locale.US)}", "Calendar public holiday sync")
         )
 
         val baseResults = targets.map { (name, url, note) ->
@@ -606,16 +622,31 @@ class WeatherRepository(
             }
         }
 
-        val customTargets = listOfNotNull(
+        val aiPingTarget = prefs.personalKeys.personalAiKey.trim().takeIf { it.isConfiguredApiKey() }?.let { aiKey ->
+            val aiProvider = personalAiClient.detectProviderFromKey(aiKey) ?: prefs.personalKeys.aiProvider
+            val url = when (aiProvider) {
+                AiProviderType.GEMINI -> "https://generativelanguage.googleapis.com/v1beta/models?key=$aiKey"
+                AiProviderType.CHATGPT -> "https://api.openai.com/v1/models"
+                AiProviderType.GROQ -> "https://api.groq.com/openai/v1/models"
+                AiProviderType.OPENROUTER -> "https://openrouter.ai/api/v1/models"
+                AiProviderType.DEEPSEEK -> "https://api.deepseek.com/v1/models"
+                else -> prefs.personalKeys.personalAiEndpoint.ifBlank { aiProvider.defaultEndpoint }
+            }
+            Triple("AI (${aiProvider.label})", url, "Configured personal AI key")
+        }
+
+        val customTargets = (listOfNotNull(
+            aiPingTarget,
             prefs.personalKeys.customWeatherEndpoint.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Weather Endpoint", it, "Personal Weather") },
             prefs.personalKeys.customRainViewerHost.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Radar Host", it, "Custom RainViewer") },
             prefs.personalKeys.bmdCustomFeedUrl.trim().takeIf { it.isNotBlank() }?.let { Triple("BMD Custom Alert Feed", it, "Official/Personal BMD") },
             prefs.personalKeys.customAlertFeedUrl.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Alert Feed", it, "CAP/RSS Alerts") },
             prefs.personalKeys.customDisasterFeedUrl.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Disaster Feed", it, "GeoJSON/RSS Hazards") },
             prefs.personalKeys.astronomyCustomEndpoint.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Astronomy Endpoint", it, "Celestial Events") },
+            prefs.personalKeys.plantDbProviderUrl.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Plant Database", it, "Garden/Plant API") },
             prefs.personalKeys.customNewsFeedUrl.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom News RSS", it, "Personal News Feed") },
             prefs.personalKeys.customAudioStreamUrl.trim().takeIf { it.isNotBlank() }?.let { Triple("Custom Audio Stream", it, "Ambient Stream") }
-        ).map { (name, url, note) ->
+        )).map { (name, url, note) ->
             async(Dispatchers.IO) {
                 val (ok, code, ms) = networkClient.pingUrl(url)
                 ProviderPingResult(
@@ -744,6 +775,147 @@ class WeatherRepository(
             runCatching { radarAdapter.fromJson(it.payloadJson) }.getOrNull()
         }
         if (cached != null) Result.success(cached) else res
+    }
+
+    fun enrichHourlyForecast(hourly: List<HourlyForecast>): List<HourlyForecast> =
+        hourly.map { h ->
+            val calcKeys = h.calculatedFieldKeys.toMutableSet()
+            val rh = h.humidityPercent
+            val dew = h.dewPointC ?: rh?.let {
+                calcKeys += "dewPoint"
+                MeteorologyCalculator.calculateDewPointC(h.temperatureC, it)
+            }
+            val feels = h.feelsLikeC ?: run {
+                val hi = rh?.let { MeteorologyCalculator.calculateHeatIndexC(h.temperatureC, it) }
+                val wc = h.windSpeedKmh?.let { MeteorologyCalculator.calculateWindChillC(h.temperatureC, it) }
+                calcKeys += "feelsLike"
+                hi ?: wc ?: h.temperatureC
+            }
+            val uv = h.uvIndex ?: run {
+                calcKeys += "uvIndex"
+                if (!h.isDay) 0.0 else {
+                    val cloudFactor = 1.0 - 0.65 * ((h.cloudCoverPercent ?: 35) / 100.0)
+                    (7.5 * cloudFactor).coerceIn(0.5, 9.0)
+                }
+            }
+            h.copy(
+                feelsLikeC = feels,
+                dewPointC = dew,
+                uvIndex = uv,
+                calculatedFieldKeys = calcKeys
+            )
+        }
+
+    fun enrichDailyForecast(daily: List<DailyForecast>, hourly: List<HourlyForecast>): List<DailyForecast> =
+        daily.map { d ->
+            val calcKeys = d.calculatedFieldKeys.toMutableSet()
+            val avg = d.tempAvgC ?: run {
+                calcKeys += "tempAvg"
+                (d.tempMaxC + d.tempMinC) / 2.0
+            }
+            val dayHours = hourly.filter { it.isoTime.startsWith(d.isoDate.take(10)) }
+            val rhAvg = d.humidityAvgPercent ?: dayHours.mapNotNull { it.humidityPercent }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.also {
+                calcKeys += "humidityAvg"
+            }
+            val uvMax = d.uvIndexMax ?: dayHours.mapNotNull { it.uvIndex }.maxOrNull()?.also {
+                calcKeys += "uvMax"
+            }
+            val rainMm = d.rainAmountMm ?: dayHours.mapNotNull { it.precipitationMm }.takeIf { it.isNotEmpty() }?.sum()?.also {
+                calcKeys += "rainAmount"
+            }
+            d.copy(
+                tempAvgC = avg,
+                humidityAvgPercent = rhAvg,
+                uvIndexMax = uvMax,
+                rainAmountMm = rainMm,
+                calculatedFieldKeys = calcKeys
+            )
+        }
+
+    suspend fun fetchPublicHolidays(
+        year: Int,
+        countryCode: String?,
+        todayYear: Int,
+        todayMonth: Int,
+        todayDay: Int
+    ): List<CalendarEventItem> = withContext(Dispatchers.IO) {
+        val cc = (countryCode ?: "US").uppercase(Locale.US).take(2).ifBlank { "US" }
+        val url = "https://date.nager.at/api/v3/PublicHolidays/$year/$cc"
+        val body = networkClient.getString(url).getOrNull() ?: return@withContext emptyList()
+        runCatching {
+            val arr = org.json.JSONArray(body)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val dateStr = obj.optString("date").trim()
+                    val parts = dateStr.split("-")
+                    if (parts.size != 3) continue
+                    val y = parts[0].toIntOrNull() ?: continue
+                    val m = parts[1].toIntOrNull() ?: continue
+                    val d = parts[2].toIntOrNull() ?: continue
+                    val nameEn = obj.optString("name", obj.optString("localName", "Public Holiday")).trim()
+                    val localName = obj.optString("localName", nameEn).trim()
+                    val bDate = BanglaCalendarCalculator.toBanglaDate(y, m, d)
+                    val hDate = HijriCalendarCalculator.toHijriDate(y, m, d)
+                    val diff = BanglaCalendarCalculator.daysBetweenGregorian(todayYear, todayMonth, todayDay, y, m, d)
+                    add(
+                        CalendarEventItem(
+                            id = "nager_${cc}_${dateStr}_$i",
+                            titleEn = "$nameEn ($cc)",
+                            titleBn = "$localName ($cc)",
+                            category = CalendarEventCategory.INTERNATIONAL,
+                            gregorianYear = y,
+                            gregorianMonth = m,
+                            gregorianDay = d,
+                            banglaDate = bDate,
+                            hijriDate = hDate,
+                            themeEmoji = "🏛️",
+                            noteEn = "Live official public holiday ($cc) synced via Nager.Date.",
+                            noteBn = "$cc সরকারি ছুটির দিন (লাইভ সিঙ্ক)।",
+                            daysUntil = diff,
+                            isToday = diff == 0
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun getCacheStats(cacheDir: File?): CacheStats = withContext(Dispatchers.IO) {
+        val count = dao.countCachedPayloads()
+        val dbBytes = dao.sumCachedPayloadBytes()
+        val diskBytes = cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        CacheStats(payloadCount = count, totalBytes = dbBytes + diskBytes)
+    }
+
+    suspend fun clearAllAppCaches(cacheDir: File?): CacheStats = withContext(Dispatchers.IO) {
+        dao.clearAllCachedPayloads()
+        runCatching {
+            cacheDir?.listFiles()?.forEach { child -> child.deleteRecursively() }
+        }
+        getCacheStats(cacheDir)
+    }
+
+    fun observeNotes(): Flow<List<WeatherNote>> =
+        dao.observeNotes().map { list -> list.map { it.toDomain() } }
+
+    suspend fun upsertNote(note: WeatherNote) = withContext(Dispatchers.IO) {
+        dao.upsertNote(NoteEntity.fromDomain(note))
+    }
+
+    suspend fun deleteNote(id: String) = withContext(Dispatchers.IO) {
+        dao.deleteNote(id)
+    }
+
+    fun observeAlarms(): Flow<List<AlarmItem>> =
+        dao.observeAlarms().map { list -> list.map { it.toDomain() } }
+
+    suspend fun upsertAlarm(alarm: AlarmItem) = withContext(Dispatchers.IO) {
+        dao.upsertAlarm(AlarmEntity.fromDomain(alarm))
+    }
+
+    suspend fun deleteAlarm(id: String) = withContext(Dispatchers.IO) {
+        dao.deleteAlarm(id)
     }
 
     private fun buildFallbackChain(auto: Boolean, selected: ProviderId): List<ProviderId> {

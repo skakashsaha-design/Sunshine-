@@ -16,6 +16,17 @@ data class BanglaDate(
     val formattedBn: String
 )
 
+data class HijriDate(
+    val day: Int,
+    val monthNumber: Int, // 1..12
+    val monthNameEn: String,
+    val monthNameAr: String,
+    val monthNameBn: String,
+    val year: Int,
+    val formattedEn: String,
+    val formattedBn: String
+)
+
 data class CalendarEventItem(
     val id: String,
     val titleEn: String,
@@ -25,6 +36,7 @@ data class CalendarEventItem(
     val gregorianMonth: Int, // 1..12
     val gregorianDay: Int,
     val banglaDate: BanglaDate,
+    val hijriDate: HijriDate? = null,
     val themeEmoji: String,
     val noteEn: String,
     val noteBn: String,
@@ -37,6 +49,7 @@ data class CalendarDayCell(
     val gregorianMonth: Int, // 1..12
     val gregorianDay: Int,
     val banglaDate: BanglaDate,
+    val hijriDate: HijriDate? = null,
     val isCurrentMonth: Boolean,
     val isToday: Boolean,
     val events: List<CalendarEventItem>

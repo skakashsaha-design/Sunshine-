@@ -11,8 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +31,10 @@ import com.example.domain.calc.RuntimePerformanceProfile
 import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.theme.ThemeAppearance
+import com.example.widget.ClockWeatherWidgetProvider
+import com.example.widget.CurrentWeatherWidgetProvider
+import com.example.widget.CompactForecastWidgetProvider
+import com.example.widget.SkyPulseWidgetUpdater
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,13 +71,20 @@ fun SettingsScreen(
     onOpenApiManager: () -> Unit = {},
     onSendTestNotification: () -> Unit,
     onSendMorningBriefing: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    cacheStats: CacheStats = CacheStats(0, 0L),
+    onRefreshCacheStats: () -> Unit = {},
+    onClearCache: () -> Unit = {},
+    onUpdateBatterySaver: (Boolean, Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
     var keysDraft by remember(prefs.personalKeys) { mutableStateOf(prefs.personalKeys) }
     var keysSavedFeedback by remember { mutableStateOf(false) }
+    var cacheClearedFeedback by remember { mutableStateOf<String?>(null) }
+    var widgetPinFeedback by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { onRefreshCacheStats() }
     var pendingPreviewAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -120,7 +134,8 @@ fun SettingsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 720.dp),
+                    .widthIn(max = 720.dp)
+                    .testTag("settings_screen_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -253,6 +268,135 @@ fun SettingsScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Static Live Wallpaper Fallback")
                             Switch(checked = prefs.liveWallpaperStaticFallback, onCheckedChange = onUpdateWallpaperStatic)
+                        }
+                    }
+                }
+
+                // Battery Saver & Power Optimization
+                item {
+                    SettingsSection(if (isBn) "ব্যাটারি সেভার ও পাওয়ার" else "Battery Saver & Power") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Text(if (isBn) "ব্যাটারি সেভার মোড" else "Battery Saver Mode", fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(
+                                    text = if (isBn) {
+                                        "অ্যানিমেশন, ওয়ালপেপার FPS (১০ FPS) এবং ব্যাকগ্রাউন্ড খরচ কমায় · ব্যাটারি: ${runtimePerformance.systemBatteryPercent}%"
+                                    } else {
+                                        "Throttles UI & live wallpaper to 10 FPS and pauses heavy effects · Battery: ${runtimePerformance.systemBatteryPercent}%"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.batterySaverEnabled,
+                                onCheckedChange = { onUpdateBatterySaver(it, prefs.autoBatterySaverOnLowBattery) },
+                                modifier = Modifier.testTag("settings_battery_saver_switch")
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(if (isBn) "লো ব্যাটারিতে স্বয়ংক্রিয় সেভার" else "Auto Battery Saver (≤ 20% or OS Saver)", fontWeight = FontWeight.Medium)
+                            }
+                            Switch(
+                                checked = prefs.autoBatterySaverOnLowBattery,
+                                onCheckedChange = { onUpdateBatterySaver(prefs.batterySaverEnabled, it) },
+                                modifier = Modifier.testTag("settings_auto_battery_saver_switch")
+                            )
+                        }
+                    }
+                }
+
+                // Storage & Clear Cache
+                item {
+                    val sizeKb = (cacheStats.totalBytes / 1024.0)
+                    val formattedSize = if (sizeKb >= 1024.0) {
+                        String.format(Locale.US, "%.2f MB", sizeKb / 1024.0)
+                    } else {
+                        String.format(Locale.US, "%.1f KB", sizeKb)
+                    }
+                    SettingsSection(if (isBn) "স্টোরেজ ও ক্যাশ পরিষ্কার" else "Storage & Clear Cache") {
+                        Text(
+                            text = if (isBn) {
+                                "ক্যাশড পেলোড: ${cacheStats.payloadCount} টি · আনুমানিক আকার: $formattedSize"
+                            } else {
+                                "Cached payloads: ${cacheStats.payloadCount} · Disk cache: $formattedSize"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("settings_cache_size_label")
+                        )
+                        Button(
+                            onClick = {
+                                onClearCache()
+                                cacheClearedFeedback = if (isBn) "সব ক্যাশ সফলভাবে পরিষ্কার হয়েছে ✓" else "All weather & temp caches cleared ✓"
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_clear_cache_btn")
+                        ) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isBn) "ক্যাশ পরিষ্কার করুন" else "Clear Cache")
+                        }
+                        if (!cacheClearedFeedback.isNullOrBlank()) {
+                            Text(
+                                text = cacheClearedFeedback!!,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                // Home Screen Widgets Pinning
+                item {
+                    SettingsSection(if (isBn) "হোম স্ক্রিন উইজেট" else "Home Screen Widgets") {
+                        Text(
+                            text = if (isBn) "ক্লক, বিশ্ব সময়, বাংলা ও হিজরি তারিখ এবং আবহাওয়া উইজেট যোগ করুন।" else "Pin Clock + Calendar + Weather or Current/Forecast widgets to your launcher.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = {
+                                    val ok = SkyPulseWidgetUpdater.requestPinWidget(context, ClockWeatherWidgetProvider::class.java)
+                                    widgetPinFeedback = if (ok) "Clock & Calendar widget pin requested ✓" else "Launcher pinning unavailable — add from launcher widget drawer"
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_pin_clock_widget_btn")
+                            ) {
+                                Icon(Icons.Default.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Clock+Weather", maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val ok = SkyPulseWidgetUpdater.requestPinWidget(context, CurrentWeatherWidgetProvider::class.java)
+                                    widgetPinFeedback = if (ok) "Current Weather widget pin requested ✓" else "Launcher pinning unavailable — add from launcher widget drawer"
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_pin_current_widget_btn")
+                            ) {
+                                Text("Current", maxLines = 1)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val ok = SkyPulseWidgetUpdater.requestPinWidget(context, CompactForecastWidgetProvider::class.java)
+                                    widgetPinFeedback = if (ok) "Forecast widget pin requested ✓" else "Launcher pinning unavailable — add from launcher widget drawer"
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Forecast", maxLines = 1)
+                            }
+                        }
+                        if (!widgetPinFeedback.isNullOrBlank()) {
+                            Text(
+                                text = widgetPinFeedback!!,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }

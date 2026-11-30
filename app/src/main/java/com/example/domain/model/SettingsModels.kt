@@ -172,7 +172,9 @@ enum class CalendarEventCategory(val labelEn: String, val labelBn: String) {
     BANGLADESH_NATIONAL("Bangladesh National & Cultural", "বাংলাদেশ জাতীয় ও সাংস্কৃতিক"),
     ISLAMIC("Islamic & Ramadan/Eid", "ইসলামিক (রমজান ও ঈদ)"),
     HINDU_BENGALI("Hindu & Seasonal Festivals", "হিন্দু ও ঋতু উৎসব"),
-    INTERNATIONAL("International Holidays", "আন্তর্জাতিক দিবস")
+    BUDDHIST("Buddhist Festivals", "বৌদ্ধ উৎসব"),
+    CHRISTIAN("Christian Festivals", "খ্রিস্টান উৎসব"),
+    INTERNATIONAL("International & World Days", "আন্তর্জাতিক ও বিশ্ব দিবস")
 }
 
 data class NotificationSettings(
@@ -329,5 +331,15 @@ data class UserPreferences(
     val gardenPlantingReminderEnabled: Boolean = false,
     val customMapLayers: List<CustomMapLayerAddon> = emptyList(),
     val customCalendarEvents: List<CustomCalendarEvent> = emptyList(),
-    val calendarEventReminderIds: Set<String> = emptySet()
+    val calendarEventReminderIds: Set<String> = emptySet(),
+    val batterySaverEnabled: Boolean = false,
+    val autoBatterySaverOnLowBattery: Boolean = true,
+    val worldClockTimezones: List<String> = listOf(
+        "Asia/Dhaka",
+        "Europe/London",
+        "America/New_York",
+        "Asia/Tokyo",
+        "Asia/Riyadh",
+        "Australia/Sydney"
+    )
 )

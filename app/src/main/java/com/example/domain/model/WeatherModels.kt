@@ -111,7 +111,8 @@ data class HourlyForecast(
     val aqiUs: Int? = null,
     val origin: DataOrigin = DataOrigin.FORECAST,
     val capeJoulesKg: Double? = null,
-    val snowDepthCm: Double? = null
+    val snowDepthCm: Double? = null,
+    val calculatedFieldKeys: Set<String> = emptySet()
 )
 
 data class DailyForecast(
@@ -134,7 +135,8 @@ data class DailyForecast(
     val sunriseIso: String?,
     val sunsetIso: String?,
     val moonPhaseName: String?,
-    val origin: DataOrigin = DataOrigin.FORECAST
+    val origin: DataOrigin = DataOrigin.FORECAST,
+    val calculatedFieldKeys: Set<String> = emptySet()
 )
 
 data class WeatherInsights(

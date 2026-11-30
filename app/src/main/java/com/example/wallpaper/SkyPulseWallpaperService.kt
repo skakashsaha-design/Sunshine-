@@ -82,9 +82,10 @@ class SkyPulseWallpaperService : WallpaperService() {
                 if (prefs != null) {
                     preset = prefs.liveWallpaperPreset
                     staticFallback = prefs.liveWallpaperStaticFallback
-                    showParticles = prefs.liveWallpaperShowParticles
-                    val fps = prefs.liveWallpaperFps.coerceIn(10, 60)
-                    frameDelayMs = (1000L / fps).coerceIn(16L, 100L)
+                    showParticles = prefs.liveWallpaperShowParticles && !prefs.batterySaverEnabled
+                    val baseFps = if (prefs.batterySaverEnabled) 10 else prefs.liveWallpaperFps
+                    val fps = baseFps.coerceIn(10, 60)
+                    frameDelayMs = (1000L / fps).coerceIn(16L, 120L)
                 }
                 val dao = app.container.database.dao()
                 val saved = dao.getSavedLocationsOnce()

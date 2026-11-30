@@ -66,7 +66,9 @@ fun HomeScreen(
     onOpenLifestyleHealth: () -> Unit = {},
     onOpenGarden: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenNotes: () -> Unit = {},
+    onOpenClockTools: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -811,38 +813,66 @@ fun HomeScreen(
                             color = cardBg,
                             contentColor = cardFg
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                FilledTonalButton(
-                                    onClick = onOpenGarden,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_garden"),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.Spa, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(if (isBn) "বাগান" else "Garden", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    FilledTonalButton(
+                                        onClick = onOpenGarden,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_garden"),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.Spa, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (isBn) "বাগান" else "Garden", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onOpenCalendar,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_calendar"),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (isBn) "বাংলা পঞ্জিকা" else "Calendar", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onOpenAstronomy,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_starmap"),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.NightsStay, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (isBn) "তারার আকাশ" else "Star Map", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
-                                FilledTonalButton(
-                                    onClick = onOpenCalendar,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_calendar"),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(if (isBn) "বাংলা পঞ্জিকা" else "EN+BN Cal", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                                }
-                                FilledTonalButton(
-                                    onClick = onOpenAstronomy,
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_starmap"),
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.NightsStay, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(if (isBn) "তারার আকাশ" else "Star Map", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    FilledTonalButton(
+                                        onClick = onOpenNotes,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_notes"),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (isBn) "নোট ও লগ" else "Notes", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onOpenClockTools,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("home_quick_clock_tools"),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (isBn) "ঘড়ি ও অ্যালার্ম" else "Clock & Alarm", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }

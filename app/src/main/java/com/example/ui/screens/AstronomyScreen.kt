@@ -138,7 +138,8 @@ fun AstronomyScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 720.dp),
+                    .widthIn(max = 720.dp)
+                    .testTag("astronomy_screen_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -695,6 +696,173 @@ fun AstronomyScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // INTERACTIVE HELIOCENTRIC SOLAR SYSTEM ORBITAL MAP
+                    if (skyMap.solarSystemPlanets.isNotEmpty()) {
+                        item {
+                            var innerOnly by remember { mutableStateOf(false) }
+                            var selectedSolarPlanet by remember(skyMap.solarSystemPlanets) {
+                                mutableStateOf(skyMap.solarSystemPlanets.firstOrNull { it.id == "earth" } ?: skyMap.solarSystemPlanets.first())
+                            }
+                            var planetPositions by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
+                            val visibleOrbitPlanets = remember(skyMap.solarSystemPlanets, innerOnly) {
+                                if (innerOnly) skyMap.solarSystemPlanets.filter { it.isInnerPlanet } else skyMap.solarSystemPlanets
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                tonalElevation = 3.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("solar_system_card")
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isBn) "সৌরজগৎ কক্ষপথ মানচিত্র" else "Solar System Orbital Map",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (isBn) "যেকোনো গ্রহে ট্যাপ করুন · AU দূরত্ব ও কক্ষপথ" else "Tap any planet to inspect AU distance & moons",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        FilterChip(
+                                            selected = innerOnly,
+                                            onClick = { innerOnly = !innerOnly },
+                                            label = { Text(if (innerOnly) "Inner (4)" else "Full (8)") },
+                                            modifier = Modifier.testTag("solar_system_scope_toggle")
+                                        )
+                                    }
+
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(270.dp)
+                                            .pointerInput(visibleOrbitPlanets) {
+                                                detectTapGestures { tap ->
+                                                    val hit = planetPositions.entries.minByOrNull { (_, pos) ->
+                                                        hypot((tap.x - pos.x).toDouble(), (tap.y - pos.y).toDouble())
+                                                    }
+                                                    if (hit != null && hypot((tap.x - hit.value.x).toDouble(), (tap.y - hit.value.y).toDouble()) < 64.0) {
+                                                        visibleOrbitPlanets.firstOrNull { it.id == hit.key }?.let { selectedSolarPlanet = it }
+                                                    }
+                                                }
+                                            }
+                                            .testTag("solar_system_canvas")
+                                    ) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val cx = w / 2f
+                                        val cy = h / 2f
+                                        val maxR = minOf(w, h) * 0.45f
+
+                                        drawRect(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(Color(0xFF1E1B4B), Color(0xFF090D1F), Color(0xFF030712)),
+                                                center = Offset(cx, cy),
+                                                radius = maxR * 1.4f
+                                            ),
+                                            size = Size(w, h)
+                                        )
+
+                                        // Sun core + corona
+                                        drawCircle(Color(0x33FBBF24), radius = 26f, center = Offset(cx, cy))
+                                        drawCircle(Color(0xFFF59E0B), radius = 14f, center = Offset(cx, cy))
+                                        drawCircle(Color(0xFFFEF08A), radius = 8f, center = Offset(cx, cy))
+
+                                        val count = visibleOrbitPlanets.size.coerceAtLeast(1)
+                                        val computed = mutableMapOf<String, Offset>()
+                                        val labelPaint = Paint().apply {
+                                            isAntiAlias = true
+                                            color = android.graphics.Color.argb(230, 226, 232, 240)
+                                            textSize = 24f
+                                            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                                        }
+
+                                        visibleOrbitPlanets.forEachIndexed { idx, p ->
+                                            val frac = (idx + 1f) / (count + 0.35f)
+                                            val orbitR = maxR * (0.17f + 0.83f * frac)
+                                            drawCircle(
+                                                color = if (p.id == "earth") Color(0x5538BDF8) else Color(0x2894A3B8),
+                                                radius = orbitR,
+                                                center = Offset(cx, cy),
+                                                style = Stroke(width = if (p.id == selectedSolarPlanet.id) 2.5f else 1.2f)
+                                            )
+                                            val rad = Math.toRadians(p.orbitalAngleDeg)
+                                            val px = cx + (orbitR * cos(rad)).toFloat()
+                                            val py = cy - (orbitR * sin(rad)).toFloat()
+                                            computed[p.id] = Offset(px, py)
+
+                                            val planetRadius = (5f + p.relativeSize * 6.5f).coerceIn(5.5f, 15f)
+                                            val pColor = Color(p.colorArgb.toInt())
+                                            if (p.hasRings) {
+                                                drawOval(
+                                                    color = pColor.copy(alpha = 0.65f),
+                                                    topLeft = Offset(px - planetRadius * 1.75f, py - planetRadius * 0.55f),
+                                                    size = Size(planetRadius * 3.5f, planetRadius * 1.1f),
+                                                    style = Stroke(width = 2.4f)
+                                                )
+                                            }
+                                            if (p.id == selectedSolarPlanet.id) {
+                                                drawCircle(Color.White.copy(alpha = 0.55f), radius = planetRadius + 5f, center = Offset(px, py), style = Stroke(width = 2f))
+                                            }
+                                            drawCircle(pColor, radius = planetRadius, center = Offset(px, py))
+                                            drawContext.canvas.nativeCanvas.drawText(
+                                                p.name.take(3),
+                                                px + planetRadius + 4f,
+                                                py + 7f,
+                                                labelPaint
+                                            )
+                                        }
+                                        planetPositions = computed
+                                    }
+
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(visibleOrbitPlanets, key = { it.id }) { planet ->
+                                            FilterChip(
+                                                selected = selectedSolarPlanet.id == planet.id,
+                                                onClick = { selectedSolarPlanet = planet },
+                                                label = { Text("${planet.symbol} ${if (isBn) planet.nameBn else planet.name}") }
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("solar_system_planet_info")
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = "${selectedSolarPlanet.symbol} ${selectedSolarPlanet.name} (${selectedSolarPlanet.nameBn})",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "Sun Orbit: ${String.format(Locale.US, "%.2f", selectedSolarPlanet.semiMajorAxisAu)} AU · Earth Dist: ${String.format(Locale.US, "%.2f", selectedSolarPlanet.distanceFromEarthAu)} AU · Moons: ${selectedSolarPlanet.moonsCount}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = if (isBn) selectedSolarPlanet.summaryBn else selectedSolarPlanet.summaryEn,
+                                                style = MaterialTheme.typography.bodySmall
                                             )
                                         }
                                     }

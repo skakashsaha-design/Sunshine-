@@ -157,24 +157,52 @@ fun ProviderComparisonScreen(
                         ) {
                             Icon(Icons.Default.NetworkPing, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Run Live HTTP Ping Test (14 Endpoints)")
+                            Text("Run All-API Ping Test (Weather, Maps, Alerts, Space, News & AI)")
                         }
                         when (pingResultsState) {
                             is UiState.Loading -> {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         CircularProgressIndicator()
-                                        Text("Pinging meteorological, radar & disaster APIs...")
+                                        Text("Pinging all meteorological, map, disaster, space, news & AI APIs...")
                                     }
                                 }
                             }
                             is UiState.Success -> {
+                                val results = pingResultsState.data
+                                val reachable = results.filter { it.reachable }
+                                val avgLatency = if (reachable.isNotEmpty()) reachable.map { it.latencyMs }.average().toLong() else 0L
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    items(pingResultsState.data) { p ->
+                                    item {
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                            modifier = Modifier.fillMaxWidth().testTag("api_ping_summary_card")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Reachable: ${reachable.size}/${results.size} endpoints",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "Avg ${avgLatency} ms",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    items(results) { p ->
                                         val ok = p.reachable
                                         val badgeColor = when {
                                             ok && p.latencyMs < 500 -> SeverityLow

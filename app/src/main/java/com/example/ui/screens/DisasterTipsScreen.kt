@@ -166,7 +166,7 @@ fun DisasterTipsScreen(
                     onClick = { selectedTab = 0 },
                     shape = SegmentedButtonDefaults.itemShape(0, 3),
                     modifier = Modifier.testTag("tips_tab_guides")
-                ) { Text("Guides (16)", maxLines = 1) }
+                ) { Text("Guides (${DisasterGuideDataset.allGuides.size})", maxLines = 1) }
                 SegmentedButton(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },

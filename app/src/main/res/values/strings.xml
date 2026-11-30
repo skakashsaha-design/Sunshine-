@@ -11,6 +11,7 @@
     <string name="widget_aqi_label">SkyPulse Air Quality</string>
     <string name="widget_alert_label">SkyPulse Weather Alerts</string>
     <string name="widget_glance_label">SkyPulse Glance Weather</string>
+    <string name="widget_clock_weather_label">SkyPulse Clock, Calendar &amp; Weather</string>
 
     <!-- Bottom Navigation -->
     <string name="nav_home">Home</string>

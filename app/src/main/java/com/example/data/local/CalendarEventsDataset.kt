@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import com.example.domain.calc.BanglaCalendarCalculator
+import com.example.domain.calc.HijriCalendarCalculator
 import com.example.domain.model.CalendarEventCategory
 import com.example.domain.model.CalendarEventItem
 
@@ -36,6 +37,42 @@ object CalendarEventsDataset {
         2029 to LunarDateEntry(4, 24)
     )
 
+    private val eidMiladUnNabiDates = mapOf(
+        2024 to LunarDateEntry(9, 16),
+        2025 to LunarDateEntry(9, 6),
+        2026 to LunarDateEntry(8, 26),
+        2027 to LunarDateEntry(8, 15),
+        2028 to LunarDateEntry(8, 4),
+        2029 to LunarDateEntry(7, 24)
+    )
+
+    private val shabEMerajDates = mapOf(
+        2024 to LunarDateEntry(2, 8),
+        2025 to LunarDateEntry(1, 27),
+        2026 to LunarDateEntry(1, 17),
+        2027 to LunarDateEntry(1, 6),
+        2028 to LunarDateEntry(12, 15),
+        2029 to LunarDateEntry(12, 4)
+    )
+
+    private val laylatAlQadrDates = mapOf(
+        2024 to LunarDateEntry(4, 6),
+        2025 to LunarDateEntry(3, 27),
+        2026 to LunarDateEntry(3, 17),
+        2027 to LunarDateEntry(3, 6),
+        2028 to LunarDateEntry(2, 23),
+        2029 to LunarDateEntry(2, 11)
+    )
+
+    private val islamicNewYearDates = mapOf(
+        2024 to LunarDateEntry(7, 8),
+        2025 to LunarDateEntry(6, 27),
+        2026 to LunarDateEntry(6, 17),
+        2027 to LunarDateEntry(6, 6),
+        2028 to LunarDateEntry(5, 25),
+        2029 to LunarDateEntry(5, 15)
+    )
+
     private val durgaPujaDashamiDates = mapOf(
         2024 to LunarDateEntry(10, 13),
         2025 to LunarDateEntry(10, 2),
@@ -43,6 +80,42 @@ object CalendarEventsDataset {
         2027 to LunarDateEntry(10, 9),
         2028 to LunarDateEntry(9, 28),
         2029 to LunarDateEntry(10, 17)
+    )
+
+    private val ganeshChaturthiDates = mapOf(
+        2024 to LunarDateEntry(9, 7),
+        2025 to LunarDateEntry(8, 27),
+        2026 to LunarDateEntry(9, 14),
+        2027 to LunarDateEntry(9, 4),
+        2028 to LunarDateEntry(8, 23),
+        2029 to LunarDateEntry(9, 11)
+    )
+
+    private val navratriStartDates = mapOf(
+        2024 to LunarDateEntry(10, 3),
+        2025 to LunarDateEntry(9, 22),
+        2026 to LunarDateEntry(10, 11),
+        2027 to LunarDateEntry(9, 30),
+        2028 to LunarDateEntry(9, 19),
+        2029 to LunarDateEntry(10, 8)
+    )
+
+    private val ramNavamiDates = mapOf(
+        2024 to LunarDateEntry(4, 17),
+        2025 to LunarDateEntry(4, 6),
+        2026 to LunarDateEntry(3, 26),
+        2027 to LunarDateEntry(4, 15),
+        2028 to LunarDateEntry(4, 3),
+        2029 to LunarDateEntry(3, 24)
+    )
+
+    private val rakshaBandhanDates = mapOf(
+        2024 to LunarDateEntry(8, 19),
+        2025 to LunarDateEntry(8, 9),
+        2026 to LunarDateEntry(8, 28),
+        2027 to LunarDateEntry(8, 17),
+        2028 to LunarDateEntry(8, 6),
+        2029 to LunarDateEntry(8, 24)
     )
 
     private val diwaliDates = mapOf(
@@ -136,6 +209,15 @@ object CalendarEventsDataset {
         2029 to LunarDateEntry(10, 15)
     )
 
+    private val durgaNavamiDates = mapOf(
+        2024 to LunarDateEntry(10, 12),
+        2025 to LunarDateEntry(10, 1),
+        2026 to LunarDateEntry(10, 19),
+        2027 to LunarDateEntry(10, 8),
+        2028 to LunarDateEntry(9, 27),
+        2029 to LunarDateEntry(10, 16)
+    )
+
     private val lakshmiPujaDates = mapOf(
         2024 to LunarDateEntry(10, 16),
         2025 to LunarDateEntry(10, 6),
@@ -161,6 +243,52 @@ object CalendarEventsDataset {
         2027 to LunarDateEntry(11, 8),
         2028 to LunarDateEntry(10, 27),
         2029 to LunarDateEntry(11, 15)
+    )
+
+    // Buddhist Purnima & Observance Dates (2024–2029)
+    private val maghaPurnimaDates = mapOf(
+        2024 to LunarDateEntry(2, 24),
+        2025 to LunarDateEntry(2, 12),
+        2026 to LunarDateEntry(2, 1),
+        2027 to LunarDateEntry(2, 20),
+        2028 to LunarDateEntry(2, 9),
+        2029 to LunarDateEntry(1, 29)
+    )
+
+    private val buddhaPurnimaDates = mapOf(
+        2024 to LunarDateEntry(5, 22),
+        2025 to LunarDateEntry(5, 11),
+        2026 to LunarDateEntry(5, 1),
+        2027 to LunarDateEntry(5, 20),
+        2028 to LunarDateEntry(5, 8),
+        2029 to LunarDateEntry(4, 27)
+    )
+
+    private val asalhaPujaDates = mapOf(
+        2024 to LunarDateEntry(7, 21),
+        2025 to LunarDateEntry(7, 10),
+        2026 to LunarDateEntry(7, 29),
+        2027 to LunarDateEntry(7, 18),
+        2028 to LunarDateEntry(7, 6),
+        2029 to LunarDateEntry(7, 25)
+    )
+
+    private val pravaranaPurnimaDates = mapOf(
+        2024 to LunarDateEntry(10, 16),
+        2025 to LunarDateEntry(10, 6),
+        2026 to LunarDateEntry(10, 25),
+        2027 to LunarDateEntry(10, 15),
+        2028 to LunarDateEntry(10, 3),
+        2029 to LunarDateEntry(10, 22)
+    )
+
+    private val kathinaDates = mapOf(
+        2024 to LunarDateEntry(11, 15),
+        2025 to LunarDateEntry(11, 5),
+        2026 to LunarDateEntry(11, 24),
+        2027 to LunarDateEntry(11, 13),
+        2028 to LunarDateEntry(11, 1),
+        2029 to LunarDateEntry(11, 20)
     )
 
     private val shabEBaratDates = mapOf(
@@ -202,6 +330,17 @@ object CalendarEventsDataset {
         return month to day
     }
 
+    private fun shiftGregorianDays(year: Int, month: Int, day: Int, offsetDays: Int): Triple<Int, Int, Int> {
+        val cal = java.util.GregorianCalendar(year, month - 1, day).apply {
+            add(java.util.Calendar.DAY_OF_MONTH, offsetDays)
+        }
+        return Triple(
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+    }
+
     fun eventsForYear(
         year: Int,
         todayYear: Int,
@@ -224,6 +363,7 @@ object CalendarEventsDataset {
         ) {
             if (cat !in enabledCategories) return
             val bDate = BanglaCalendarCalculator.toBanglaDate(year, m, d)
+            val hDate = HijriCalendarCalculator.toHijriDate(year, m, d)
             val diff = BanglaCalendarCalculator.daysBetweenGregorian(todayYear, todayMonth, todayDay, year, m, d)
             raw += CalendarEventItem(
                 id = "${id}_$year",
@@ -234,6 +374,7 @@ object CalendarEventsDataset {
                 gregorianMonth = m,
                 gregorianDay = d,
                 banglaDate = bDate,
+                hijriDate = hDate,
                 themeEmoji = emoji,
                 noteEn = noteEn,
                 noteBn = noteBn,
@@ -268,19 +409,49 @@ object CalendarEventsDataset {
             "শুভ বাংলা নববর্ষ ${BanglaCalendarCalculator.toBanglaDigits(year - 593)} বঙ্গাব্দ (১ বৈশাখ)।"
         )
         add(
+            "national_mourning_or_july", "May Day / Labour Day (BD Holiday)", "মহান মে দিবস (সরকারি ছুটি)",
+            CalendarEventCategory.BANGLADESH_NATIONAL, 5, 1, "🛠️",
+            "Public holiday in Bangladesh celebrating workers & labor solidarity.",
+            "বাংলাদেশ ও বিশ্বব্যাপী শ্রমিক সংহতি দিবস (১ মে)।"
+        )
+        add(
             "victory_day", "Bangladesh Victory Day", "মহান বিজয় দিবস",
             CalendarEventCategory.BANGLADESH_NATIONAL, 12, 16, "🇧🇩",
             "National Victory Day (1 Poush).",
             "১৬ই ডিসেম্বর মহান বিজয় দিবস (১ পৌষ)।"
         )
 
-        // Islamic / Bangladesh religious holidays
+        // Islamic / Hijri Religious Events
+        shabEMerajDates[year]?.let {
+            add(
+                "shab_e_meraj", "Shab-e-Meraj (Approx.)", "পবিত্র শবে মেরাজ (সম্ভাব্য)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "✨",
+                "Night Journey & Ascension observance (27 Rajab).",
+                "২৭ রজব পবিত্র শবে মেরাজ (চাঁদ দেখার ওপর নির্ভরশীল)।"
+            )
+        }
+        shabEBaratDates[year]?.let {
+            add(
+                "shab_e_barat", "Shab-e-Barat (Approx.)", "পবিত্র শবে বরাত (সম্ভাব্য)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "🕯️",
+                "Night of Fortune and Forgiveness (15 Sha'ban).",
+                "মহিমান্বিত রজনী শবে বরাত (চাঁদ দেখার ওপর নির্ভরশীল)।"
+            )
+        }
         ramadanStartDates[year]?.let {
             add(
                 "ramadan", "Ramadan Begins (Approx.)", "পবিত্র মাহে রমজান শুরু (সম্ভাব্য)",
                 CalendarEventCategory.ISLAMIC, it.month, it.day, "🌙",
                 "Month of fasting; exact start depends on crescent moon sighting.",
                 "পবিত্র রমজান মাস শুরু (চাঁদ দেখার ওপর নির্ভরশীল)।"
+            )
+        }
+        laylatAlQadrDates[year]?.let {
+            add(
+                "laylat_al_qadr", "Shab-e-Qadr / Laylat al-Qadr (Approx.)", "পবিত্র শবে কদর (সম্ভাব্য)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "🌟",
+                "Night of Power during the last odd nights of Ramadan (27 Ramadan).",
+                "হাজার মাসের চেয়ে উত্তম রজনী পবিত্র শবে কদর (২৭ রমজান)।"
             )
         }
         eidUlFitrDates[year]?.let {
@@ -299,12 +470,12 @@ object CalendarEventsDataset {
                 "ত্যাগের মহিমায় ভাস্বর ঈদুল আযহা (চাঁদ দেখার ওপর নির্ভরশীল)।"
             )
         }
-        shabEBaratDates[year]?.let {
+        islamicNewYearDates[year]?.let {
             add(
-                "shab_e_barat", "Shab-e-Barat (Approx.)", "পবিত্র শবে বরাত (সম্ভাব্য)",
-                CalendarEventCategory.ISLAMIC, it.month, it.day, "🕯️",
-                "Night of Fortune and Forgiveness (15 Sha'ban).",
-                "মহিমান্বিত রজনী শবে বরাত (চাঁদ দেখার ওপর নির্ভরশীল)।"
+                "islamic_new_year", "Islamic New Year (1 Muharram)", "হিজরি নববর্ষ (১ মহররম)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "☪️",
+                "First day of Muharram marking the start of a new Hijri year.",
+                "হিজরি সনের প্রথম দিন (১ মহররম)।"
             )
         }
         ashuraDates[year]?.let {
@@ -315,8 +486,16 @@ object CalendarEventsDataset {
                 "১০ মহররম পবিত্র আশুরা (চাঁদ দেখার ওপর নির্ভরশীল)।"
             )
         }
+        eidMiladUnNabiDates[year]?.let {
+            add(
+                "eid_milad_un_nabi", "Eid-e-Milad-un-Nabi (Approx.)", "পবিত্র ঈদে মিলাদুন্নবী (সা.)",
+                CalendarEventCategory.ISLAMIC, it.month, it.day, "🕌",
+                "12 Rabi' al-Awwal observance.",
+                "১২ রবিউল আউয়াল পবিত্র ঈদে মিলাদুন্নবী (সা.)।"
+            )
+        }
 
-        // Hindu & Bengali Seasonal Festivals (Comprehensive Panjika Coverage)
+        // Hindu & Bengali Panjika Festivals (incl. Ganesh Chaturthi & Dussehra)
         add(
             "makar_sankranti", "Makar Sankranti / Poush Parbon", "মকর সংক্রান্তি / পৌষ পার্বণ",
             CalendarEventCategory.HINDU_BENGALI, 1, 14, "🪁",
@@ -347,6 +526,14 @@ object CalendarEventsDataset {
                 "বসন্তের রঙের উৎসব দোলযাত্রা ও হোলি।"
             )
         }
+        ramNavamiDates[year]?.let {
+            add(
+                "ram_navami", "Ram Navami", "শ্রী রাম নবমী",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🏹",
+                "Spring celebration marking the birth of Lord Rama.",
+                "শ্রী রামের জন্মতিথি ও পবিত্র রাম নবমী।"
+            )
+        }
         add(
             "chaitra_sankranti", "Chaitra Sankranti & Charak Puja", "চৈত্র সংক্রান্তি ও চড়ক পূজা",
             CalendarEventCategory.HINDU_BENGALI, 4, 13, "🥁",
@@ -367,6 +554,14 @@ object CalendarEventsDataset {
                 "শ্রীজগন্নাথদেবের ঐতিহ্যবাহী রথযাত্রা মহোৎসব।"
             )
         }
+        rakshaBandhanDates[year]?.let {
+            add(
+                "raksha_bandhan", "Raksha Bandhan (Jhulan Purnima)", "রাখী পূর্ণিমা ও ঝুলন যাত্রা",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🧵",
+                "Sacred thread festival celebrating sibling protection and love.",
+                "ভাই-বোনের স্নেহ ও সুরক্ষার বন্ধন উৎসব রাখী বন্ধন।"
+            )
+        }
         janmashtamiDates[year]?.let {
             add(
                 "janmashtami", "Shubho Janmashtami", "শুভ জন্মাষ্টমী",
@@ -375,12 +570,28 @@ object CalendarEventsDataset {
                 "ভগবান শ্রীকৃষ্ণের শুভ আবির্ভাব তিথি জন্মাষ্টমী।"
             )
         }
+        ganeshChaturthiDates[year]?.let {
+            add(
+                "ganesh_chaturthi", "Ganesh Chaturthi (Vinayaka Chaturthi)", "গণেশ চতুর্থী (শ্রী গণেশ পূজা)",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🐘",
+                "Celebration of Lord Ganesha, remover of obstacles and patron of wisdom.",
+                "বিঘ্নহর্তা ভগবান শ্রী গণেশের শুভ পূজা ও গণেশ চতুর্থী।"
+            )
+        }
         mahalayaDates[year]?.let {
             add(
                 "mahalaya", "Mahalaya (Debi Pokkho Begins)", "শুভ মহালয়া (দেবীপক্ষের সূচনা)",
                 CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🌺",
                 "Dawn of Devi Paksha heralding Sharadiya Durga Puja.",
                 "পিতৃপক্ষের অবসান ও দেবীপক্ষের সূচনা — আগমনী মহালয়া।"
+            )
+        }
+        navratriStartDates[year]?.let {
+            add(
+                "sharad_navratri", "Sharad Navratri Begins", "শারদীয় নবরাত্রি শুরু",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🔱",
+                "Nine-night sacred celebration honoring Goddess Durga's nine forms.",
+                "মা দুর্গার নয় রূপের আরাধনায় পবিত্র শারদীয় নবরাত্রি সূচনা।"
             )
         }
         durgaSaptamiDates[year]?.let {
@@ -399,12 +610,20 @@ object CalendarEventsDataset {
                 "কুমারী পূজা ও পবিত্র সন্ধিপূজার তিথি।"
             )
         }
+        durgaNavamiDates[year]?.let {
+            add(
+                "durga_navami", "Durga Puja (Maha Navami)", "শারদীয় দুর্গাপূজা (মহানবমী)",
+                CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🌺",
+                "Ninth day of Durga Puja & Navratri Homa rituals.",
+                "শারদীয় দুর্গাপূজার মহানবমী ও হোম-যজ্ঞ।"
+            )
+        }
         durgaPujaDashamiDates[year]?.let {
             add(
-                "durga_puja", "Durga Puja (Vijaya Dashami)", "শারদীয় দুর্গাপূজা (বিজয়া দশমী)",
+                "durga_puja", "Durga Puja (Vijaya Dashami / Dussehra)", "বিজয়া দশমী ও দশেরা উৎসব",
                 CalendarEventCategory.HINDU_BENGALI, it.month, it.day, "🪷",
-                "Culmination of Sharadiya Durga Puja in Bengal & South Asia.",
-                "বাঙালির অন্যতম প্রধান উৎসব শারদীয় দুর্গাপূজার বিজয়া দশমী।"
+                "Vijaya Dashami & Dussehra celebrating the triumph of good over evil.",
+                "শারদীয় দুর্গাপূজার বিজয়া দশমী ও দশেরা — অশুভের ওপর শুভের বিজয় উৎসব।"
             )
         }
         lakshmiPujaDates[year]?.let {
@@ -440,7 +659,124 @@ object CalendarEventsDataset {
             )
         }
 
-        // International Selected Events
+        // Buddhist Festivals
+        maghaPurnimaDates[year]?.let {
+            add(
+                "magha_purnima", "Magha Purnima", "মাঘী পূর্ণিমা (বৌদ্ধ উৎসব)",
+                CalendarEventCategory.BUDDHIST, it.month, it.day, "☸️",
+                "Sacred full moon commemorating Buddha's Sangha assembly & Mahaparinirvana announcement.",
+                "বৌদ্ধ ধর্মাবলম্বীদের পবিত্র মাঘী পূর্ণিমা উৎসব।"
+            )
+        }
+        buddhaPurnimaDates[year]?.let {
+            add(
+                "buddha_purnima", "Buddha Purnima (Vesak)", "শুভ বুদ্ধ পূর্ণিমা (বৈশাখী পূর্ণিমা)",
+                CalendarEventCategory.BUDDHIST, it.month, it.day, "🪷",
+                "Public holiday celebrating Birth, Enlightenment & Parinirvana of Gautama Buddha.",
+                "গৌতম বুদ্ধের জন্ম, বোধিলাভ ও মহাপরিনির্বাণের ত্রিস্মৃতিবিজড়িত বুদ্ধ পূর্ণিমা।"
+            )
+        }
+        asalhaPujaDates[year]?.let {
+            add(
+                "asalha_puja", "Asalha Puja (Ashari Purnima)", "আষাঢ়ী পূর্ণিমা (ধর্মচক্র প্রবর্তন)",
+                CalendarEventCategory.BUDDHIST, it.month, it.day, "☸️",
+                "Marks Buddha's first sermon at Sarnath & beginning of Vassa rains retreat.",
+                "বুদ্ধের প্রথম ধর্মোপদেশ ও তিন মাসব্যাপী বর্ষাবাস শুরুর আষাঢ়ী পূর্ণিমা।"
+            )
+        }
+        pravaranaPurnimaDates[year]?.let {
+            add(
+                "pravarana_purnima", "Pravarana Purnima (Modhu Purnima / Fanush)", "প্রবারণা পূর্ণিমা (ফানুস উৎসব)",
+                CalendarEventCategory.BUDDHIST, it.month, it.day, "🏮",
+                "Marks completion of monastic Vassa retreat with glowing sky lanterns (Fanush).",
+                "বর্ষাবাস সমাপ্তিতে ফানুস ওড়ানো ও পবিত্র প্রবারণা পূর্ণিমা।"
+            )
+        }
+        kathinaDates[year]?.let {
+            add(
+                "kathina_civar", "Kathina Civara Dana Season Peak", "কঠিন চীবর দান উৎসব",
+                CalendarEventCategory.BUDDHIST, it.month, it.day, "🧘",
+                "Auspicious monastic robe-offering ceremony celebrated in Buddhist viharas.",
+                "বৌদ্ধ বিহারসমূহে পুণ্যময় কঠিন চীবর দান মহোৎসব।"
+            )
+        }
+        add(
+            "bodhi_day", "Bodhi Day (Rohatsu)", "বোধি দিবস",
+            CalendarEventCategory.BUDDHIST, 12, 8, "🌳",
+            "Commemoration of Siddhartha Gautama's enlightenment beneath the Bodhi Tree.",
+            "বোধিবৃক্ষ তলে সিদ্ধার্থ গৌতমের বোধিজ্ঞান লাভ স্মরণে বোধি দিবস।"
+        )
+
+        // Christian Festivals
+        add(
+            "epiphany", "Epiphany (Three Kings Day)", "এপিফ্যানি উৎসব",
+            CalendarEventCategory.CHRISTIAN, 1, 6, "⭐",
+            "Christian feast celebrating the manifestation of Christ & Magi visit.",
+            "যিশুখ্রিস্টের প্রকাশ ও তিন পণ্ডিতের আগমন স্মরণ উৎসব।"
+        )
+        val (easterM, easterD) = calculateEasterSunday(year)
+        val (ashY, ashM, ashD) = shiftGregorianDays(year, easterM, easterD, -46)
+        if (ashY == year) {
+            add(
+                "ash_wednesday", "Ash Wednesday (Lent Begins)", "ভস্ম বুধবার (রোজা শুরু)",
+                CalendarEventCategory.CHRISTIAN, ashM, ashD, "✝️",
+                "First day of the 40-day Lenten season of prayer and fasting.",
+                "চল্লিশ দিনব্যাপী লেন্ট উপবাসের প্রথম দিন ভস্ম বুধবার।"
+            )
+        }
+        val (palmY, palmM, palmD) = shiftGregorianDays(year, easterM, easterD, -7)
+        if (palmY == year) {
+            add(
+                "palm_sunday", "Palm Sunday", "পাম সানডে (তালরবিবার)",
+                CalendarEventCategory.CHRISTIAN, palmM, palmD, "🌿",
+                "Beginning of Holy Week preceding Easter.",
+                "ইস্টার পূর্ববর্তী পবিত্র সপ্তাহের সূচনা — পাম সানডে।"
+            )
+        }
+        val (gfY, gfM, gfD) = shiftGregorianDays(year, easterM, easterD, -2)
+        if (gfY == year) {
+            add(
+                "good_friday", "Good Friday", "শুভ শুক্রবার (গুড ফ্রাইডে)",
+                CalendarEventCategory.CHRISTIAN, gfM, gfD, "✝️",
+                "Solemn Christian observance commemorating the Crucifixion.",
+                "যিশুখ্রিস্টের আত্মত্যাগ স্মরণে পবিত্র গুড ফ্রাইডে।"
+            )
+        }
+        add(
+            "easter", "Easter Sunday", "ইস্টার সানডে",
+            CalendarEventCategory.CHRISTIAN, easterM, easterD, "🌷",
+            "Resurrection Sunday (Astronomical Computus date).",
+            "পুনরুত্থান উৎসব ইস্টার সানডে।"
+        )
+        val (pentY, pentM, pentD) = shiftGregorianDays(year, easterM, easterD, 49)
+        if (pentY == year) {
+            add(
+                "pentecost", "Pentecost (Whit Sunday)", "পেন্টেকস্ট উৎসব",
+                CalendarEventCategory.CHRISTIAN, pentM, pentD, "🕊️",
+                "Christian feast 50 days after Easter celebrating the Holy Spirit.",
+                "ইস্টারের ৫০তম দিনে পালিত পবিত্র পেন্টেকস্ট দিবস।"
+            )
+        }
+        add(
+            "all_saints", "All Saints' Day", "সকল সাধু দিবস (অল সেন্টস ডে)",
+            CalendarEventCategory.CHRISTIAN, 11, 1, "🕯️",
+            "Christian solemnity honoring all saints and departed faithful.",
+            "সকল সাধু-সন্তদের স্মরণে পবিত্র দিবস।"
+        )
+        add(
+            "christmas_eve", "Christmas Eve", "বড়দিনের পূর্বসন্ধ্যা (ক্রিসমাস ইভ)",
+            CalendarEventCategory.CHRISTIAN, 12, 24, "🔔",
+            "Midnight carols and vigil celebrating Christmas Eve.",
+            "২৪শে ডিসেম্বর বড়দিনের পূর্বসন্ধ্যা ও মধ্যরাতের প্রার্থনা।"
+        )
+        add(
+            "christmas", "Christmas Day", "বড়দিন (ক্রিসমাস)",
+            CalendarEventCategory.CHRISTIAN, 12, 25, "🎄",
+            "Public holiday in Bangladesh and globally celebrating the Nativity on December 25.",
+            "২৫শে ডিসেম্বর বড়দিন (বাংলাদেশ ও বিশ্বে সরকারি ছুটি)।"
+        )
+
+        // International & Global Observances
         add(
             "new_year", "New Year's Day", "ইংরেজি নববর্ষ",
             CalendarEventCategory.INTERNATIONAL, 1, 1, "✨",
@@ -461,12 +797,23 @@ object CalendarEventsDataset {
             "International celebration of love & friendship (same day as Pahela Falgun).",
             "ভালোবাসা দিবস (বাংলাদেশের পহেলা ফাল্গুনের সাথে একই দিনে)।"
         )
-        val (easterM, easterD) = calculateEasterSunday(year)
         add(
-            "easter", "Easter Sunday", "ইস্টার সানডে",
-            CalendarEventCategory.INTERNATIONAL, easterM, easterD, "🌷",
-            "Gregorian spring holiday (Astronomical Computus date).",
-            "বসন্তকালীন খ্রিস্টীয় উৎসব ইস্টার সানডে।"
+            "world_met_day", "World Meteorological Day", "বিশ্ব আবহাওয়া দিবস",
+            CalendarEventCategory.INTERNATIONAL, 3, 23, "🌦️",
+            "WMO anniversary honoring weather & climate monitoring worldwide.",
+            "বিশ্ব আবহাওয়া সংস্থা (WMO) দিবস।"
+        )
+        add(
+            "earth_day", "International Earth Day", "বিশ্ব ধরিত্রী দিবস",
+            CalendarEventCategory.INTERNATIONAL, 4, 22, "🌍",
+            "Global day dedicated to climate action & ecological stewardship.",
+            "পরিবেশ সুরক্ষা ও জলবায়ু সচেতনতার বিশ্ব ধরিত্রী দিবস।"
+        )
+        add(
+            "world_environment_day", "World Environment Day", "বিশ্ব পরিবেশ দিবস",
+            CalendarEventCategory.INTERNATIONAL, 6, 5, "🌱",
+            "UN flagship day encouraging ecosystem restoration & tree planting.",
+            "জাতিসংঘ বিশ্ব পরিবেশ দিবস — বৃক্ষরোপণ ও প্রকৃতি রক্ষা।"
         )
         add(
             "halloween", "Halloween", "হ্যালোইন",
@@ -475,13 +822,29 @@ object CalendarEventsDataset {
             "৩১শে অক্টোবর পালিত হ্যালোইন দিবস।"
         )
         add(
-            "christmas", "Christmas Day", "বড়দিন (ক্রিসমাস)",
-            CalendarEventCategory.INTERNATIONAL, 12, 25, "🎄",
-            "Public holiday in Bangladesh and globally on December 25.",
-            "২৫শে ডিসেম্বর বড়দিন (বাংলাদেশ ও বিশ্বে সরকারি ছুটি)।"
+            "new_years_eve", "New Year's Eve", "ইংরেজি বর্ষবিদায় (থার্টি ফার্স্ট)",
+            CalendarEventCategory.INTERNATIONAL, 12, 31, "🎆",
+            "Final evening of the Gregorian year $year.",
+            "৩১শে ডিসেম্বর গ্রেগরীয় বর্ষবিদায় সন্ধ্যা।"
         )
 
         return raw.sortedWith(compareBy<CalendarEventItem> { it.gregorianMonth }.thenBy { it.gregorianDay })
+    }
+
+    fun mergeWithPublicHolidays(
+        baseEvents: List<CalendarEventItem>,
+        liveHolidays: List<CalendarEventItem>,
+        enabledCategories: Set<CalendarEventCategory>
+    ): List<CalendarEventItem> {
+        if (liveHolidays.isEmpty()) return baseEvents
+        val existingDayKeys = baseEvents.map { "${it.gregorianYear}-${it.gregorianMonth}-${it.gregorianDay}" }.toSet()
+        val additions = liveHolidays.filter { h ->
+            h.category in enabledCategories &&
+                "${h.gregorianYear}-${h.gregorianMonth}-${h.gregorianDay}" !in existingDayKeys
+        }
+        return (baseEvents + additions).sortedWith(
+            compareBy<CalendarEventItem> { it.gregorianMonth }.thenBy { it.gregorianDay }
+        )
     }
 
     fun upcomingEvents(
@@ -489,20 +852,23 @@ object CalendarEventsDataset {
         todayMonth: Int,
         todayDay: Int,
         enabledCategories: Set<CalendarEventCategory>,
-        countryCode: String?
+        countryCode: String?,
+        extraPublicHolidays: List<CalendarEventItem> = emptyList()
     ): List<CalendarEventItem> {
         val thisYear = eventsForYear(todayYear, todayYear, todayMonth, todayDay, enabledCategories)
         val nextYear = eventsForYear(todayYear + 1, todayYear, todayMonth, todayDay, enabledCategories)
-        val upcoming = (thisYear + nextYear)
-            .filter { it.daysUntil >= 0 }
+        val merged = mergeWithPublicHolidays(thisYear + nextYear, extraPublicHolidays, enabledCategories)
+        val upcoming = merged.filter { it.daysUntil >= 0 }
         val isBdRegion = countryCode.equals("BD", ignoreCase = true) || countryCode.equals("IN", ignoreCase = true)
         return upcoming.sortedWith(
             compareBy<CalendarEventItem> { it.daysUntil }
                 .thenByDescending {
                     isBdRegion && (it.category == CalendarEventCategory.BANGLADESH_NATIONAL ||
                         it.category == CalendarEventCategory.ISLAMIC ||
-                        it.category == CalendarEventCategory.HINDU_BENGALI)
+                        it.category == CalendarEventCategory.HINDU_BENGALI ||
+                        it.category == CalendarEventCategory.BUDDHIST)
                 }
         )
     }
 }
+

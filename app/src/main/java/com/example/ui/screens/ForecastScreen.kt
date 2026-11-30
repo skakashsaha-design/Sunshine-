@@ -58,6 +58,11 @@ fun ForecastScreen(
                 val strings = LocalAppStrings.current
                 val isBn = prefs.language == AppLanguage.BENGALI
 
+                val verifiedHourlyCount = remember(bundle.hourly) { bundle.hourly.count { it.calculatedFieldKeys.isEmpty() } }
+                val calcHourlyCount = bundle.hourly.size - verifiedHourlyCount
+                val verifiedDailyCount = remember(bundle.daily) { bundle.daily.count { it.calculatedFieldKeys.isEmpty() } }
+                val calcDailyCount = bundle.daily.size - verifiedDailyCount
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -71,6 +76,43 @@ fun ForecastScreen(
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            tonalElevation = 2.dp,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("forecast_provenance_summary")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (isBn) "যাচাইকৃত ও অ্যাপ-গণনাকৃত পূর্বাভাস" else "Forecast Data Provenance",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (tabIndex == 0) {
+                                            "Verified API: $verifiedHourlyCount h · App-Calculated fill-ins: $calcHourlyCount h"
+                                        } else {
+                                            "Verified API: $verifiedDailyCount d · App-Calculated fill-ins: $calcDailyCount d"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                MetricProvenanceChip(
+                                    isCalculated = if (tabIndex == 0) calcHourlyCount > 0 else calcDailyCount > 0
+                                )
+                            }
+                        }
                     }
 
                     item {
@@ -180,6 +222,10 @@ fun ForecastScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        if (hour.calculatedFieldKeys.isNotEmpty()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            MetricProvenanceChip(isCalculated = true)
+                                        }
                                     }
                                     Text(
                                         text = GeoUtils.formatTemperature(hour.temperatureC, prefs.temperatureUnit),
@@ -208,6 +254,10 @@ fun ForecastScreen(
                                     Column(modifier = Modifier.weight(1.3f)) {
                                         Text(day.isoDate, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(day.conditionLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (day.calculatedFieldKeys.isNotEmpty()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            MetricProvenanceChip(isCalculated = true)
+                                        }
                                     }
                                     AnimatedWeatherIcon(day.condition, true, AnimationLevel.OFF, 36.dp, iconPack = prefs.iconPack)
                                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1.1f)) {
@@ -233,22 +283,26 @@ fun ForecastScreen(
 
     // Hour Detail Modal
     selectedHour?.let { h ->
+        fun tagFor(key: String) = if (key in h.calculatedFieldKeys) " (App-Calculated)" else ""
         AlertDialog(
             onDismissRequest = { onSelectHour(null) },
             title = { Text("Hour Detail · ${h.isoTime.replace("T", " ").take(16)}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OriginBadge(h.origin)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OriginBadge(h.origin)
+                        MetricProvenanceChip(isCalculated = h.calculatedFieldKeys.isNotEmpty())
+                    }
                     Text("Condition: ${h.conditionLabel}")
                     Text("Temperature: ${GeoUtils.formatTemperature(h.temperatureC, prefs.temperatureUnit)}")
-                    Text("Feels Like: ${GeoUtils.formatTemperature(h.feelsLikeC, prefs.temperatureUnit)}")
+                    Text("Feels Like: ${GeoUtils.formatTemperature(h.feelsLikeC, prefs.temperatureUnit)}${tagFor("feelsLike")}")
                     Text("Rain Probability: ${h.precipitationProbabilityPercent?.let { "$it%" } ?: "N/A"}")
                     Text("Precipitation: ${GeoUtils.formatPrecipitation(h.precipitationMm, prefs.precipitationUnit)}")
                     Text("Wind: ${GeoUtils.formatWind(h.windSpeedKmh, prefs.windUnit)} (${GeoUtils.compassDirection(h.windDirectionDeg)})")
                     Text("Gusts: ${GeoUtils.formatWind(h.windGustKmh, prefs.windUnit)}")
-                    Text("Humidity: ${h.humidityPercent?.let { "$it%" } ?: "N/A"} · Dew Point: ${GeoUtils.formatTemperature(h.dewPointC, prefs.temperatureUnit)}")
+                    Text("Humidity: ${h.humidityPercent?.let { "$it%" } ?: "N/A"} · Dew Point: ${GeoUtils.formatTemperature(h.dewPointC, prefs.temperatureUnit)}${tagFor("dewPoint")}")
                     Text("Pressure: ${GeoUtils.formatPressure(h.pressureHpa, prefs.pressureUnit)}")
-                    Text("Cloud Cover: ${h.cloudCoverPercent?.let { "$it%" } ?: "N/A"} · UV: ${h.uvIndex?.toString() ?: "N/A"}")
+                    Text("Cloud Cover: ${h.cloudCoverPercent?.let { "$it%" } ?: "N/A"} · UV: ${h.uvIndex?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A"}${tagFor("uvIndex")}")
                     Text("Visibility: ${GeoUtils.formatVisibility(h.visibilityKm, prefs.visibilityUnit)}")
                 }
             },
@@ -260,18 +314,22 @@ fun ForecastScreen(
 
     // Day Detail Modal
     selectedDay?.let { d ->
+        fun tagFor(key: String) = if (key in d.calculatedFieldKeys) " (App-Calculated)" else ""
         AlertDialog(
             onDismissRequest = { onSelectDay(null) },
             title = { Text("Day Detail · ${d.isoDate}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OriginBadge(d.origin)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OriginBadge(d.origin)
+                        MetricProvenanceChip(isCalculated = d.calculatedFieldKeys.isNotEmpty())
+                    }
                     Text("Condition: ${d.conditionLabel}")
-                    Text("High / Low / Avg: ${GeoUtils.formatTemperature(d.tempMaxC, prefs.temperatureUnit)} / ${GeoUtils.formatTemperature(d.tempMinC, prefs.temperatureUnit)} / ${GeoUtils.formatTemperature(d.tempAvgC, prefs.temperatureUnit)}")
-                    Text("Rain Prob & Sum: ${d.rainProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${GeoUtils.formatPrecipitation(d.rainAmountMm, prefs.precipitationUnit)}")
+                    Text("High / Low / Avg: ${GeoUtils.formatTemperature(d.tempMaxC, prefs.temperatureUnit)} / ${GeoUtils.formatTemperature(d.tempMinC, prefs.temperatureUnit)} / ${GeoUtils.formatTemperature(d.tempAvgC, prefs.temperatureUnit)}${tagFor("tempAvg")}")
+                    Text("Rain Prob & Sum: ${d.rainProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${GeoUtils.formatPrecipitation(d.rainAmountMm, prefs.precipitationUnit)}${tagFor("rainAmount")}")
                     Text("Snow Prob & Sum: ${d.snowProbabilityPercent?.let { "$it%" } ?: "N/A"} · ${d.snowAmountCm?.let { "$it cm" } ?: "N/A"}")
                     Text("Max Wind / Gusts: ${GeoUtils.formatWind(d.windMaxKmh, prefs.windUnit)} / ${GeoUtils.formatWind(d.windGustMaxKmh, prefs.windUnit)}")
-                    Text("UV Max: ${d.uvIndexMax?.toString() ?: "N/A"} · Humidity Avg: ${d.humidityAvgPercent?.let { "$it%" } ?: "N/A"}")
+                    Text("UV Max: ${d.uvIndexMax?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A"}${tagFor("uvMax")} · Humidity Avg: ${d.humidityAvgPercent?.let { "$it%" } ?: "N/A"}${tagFor("humidityAvg")}")
                     Text("Sunrise / Sunset: ${d.sunriseIso ?: "N/A"} / ${d.sunsetIso ?: "N/A"}")
                     d.moonPhaseName?.let { Text("Moon Phase: $it") }
                 }

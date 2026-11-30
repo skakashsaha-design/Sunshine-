@@ -2,6 +2,8 @@ package com.example.domain.calc
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.BatteryManager
+import android.os.PowerManager
 import com.example.domain.model.AnimationLevel
 import com.example.domain.model.MetricGlossaryEntry
 import com.example.domain.model.PerformanceMode
@@ -12,18 +14,37 @@ data class RuntimePerformanceProfile(
     val effectiveMode: PerformanceMode,
     val maxRadarFrames: Int,
     val maxDisasterMarkers: Int,
-    val effectiveAnimation: AnimationLevel
+    val effectiveAnimation: AnimationLevel,
+    val isBatterySaverActive: Boolean = false,
+    val systemBatteryPercent: Int = 100,
+    val targetWallpaperFps: Int = 30
 )
 
 object PerformanceHelper {
 
-    fun resolveProfile(context: Context, mode: PerformanceMode, requestedAnim: AnimationLevel): RuntimePerformanceProfile {
+    fun resolveProfile(
+        context: Context,
+        mode: PerformanceMode,
+        requestedAnim: AnimationLevel,
+        batterySaverEnabled: Boolean = false,
+        autoBatterySaverOnLowBattery: Boolean = true
+    ): RuntimePerformanceProfile {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         val totalMb = runCatching {
             am?.getMemoryInfo(memInfo)
             memInfo.totalMem / (1024L * 1024L)
         }.getOrDefault(4096L)
+
+        val powerMgr = runCatching { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }.getOrNull()
+        val batteryMgr = runCatching { context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager }.getOrNull()
+        val batteryPct = runCatching {
+            batteryMgr?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                ?.takeIf { it in 1..100 } ?: 100
+        }.getOrDefault(100)
+        val systemPowerSave = runCatching { powerMgr?.isPowerSaveMode == true }.getOrDefault(false)
+        val lowBatteryTrigger = autoBatterySaverOnLowBattery && (systemPowerSave || batteryPct <= 20)
+        val batterySaverActive = batterySaverEnabled || lowBatteryTrigger
 
         val systemLowRam = runCatching { am?.isLowRamDevice == true }.getOrDefault(false) ||
             (totalMb in 1..1536)
@@ -35,6 +56,7 @@ object PerformanceHelper {
 
         val lowRamActive = resolvedMode == PerformanceMode.LOW_RAM_1GB
         val effAnim = when {
+            batterySaverActive -> if (requestedAnim == AnimationLevel.OFF) AnimationLevel.OFF else AnimationLevel.MINIMAL
             lowRamActive && requestedAnim == AnimationLevel.FULL -> AnimationLevel.MINIMAL
             lowRamActive && requestedAnim == AnimationLevel.REDUCED -> AnimationLevel.OFF
             else -> requestedAnim
@@ -44,9 +66,19 @@ object PerformanceHelper {
             isLowRamActive = lowRamActive,
             totalRamMb = totalMb,
             effectiveMode = resolvedMode,
-            maxRadarFrames = if (lowRamActive) 6 else 16,
-            maxDisasterMarkers = if (lowRamActive) 20 else 60,
-            effectiveAnimation = effAnim
+            maxRadarFrames = when {
+                batterySaverActive -> 4
+                lowRamActive -> 6
+                else -> 16
+            },
+            maxDisasterMarkers = when {
+                batterySaverActive || lowRamActive -> 20
+                else -> 60
+            },
+            effectiveAnimation = effAnim,
+            isBatterySaverActive = batterySaverActive,
+            systemBatteryPercent = batteryPct,
+            targetWallpaperFps = if (batterySaverActive) 10 else if (lowRamActive) 15 else 30
         )
     }
 }

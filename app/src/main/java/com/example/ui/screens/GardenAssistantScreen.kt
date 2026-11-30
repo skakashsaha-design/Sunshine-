@@ -39,6 +39,9 @@ fun GardenAssistantScreen(
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
     var selectedCategory by remember { mutableStateOf<PlantCategory?>(null) }
+    var selectedRegion by remember { mutableStateOf(PlantRegion.ALL) }
+    var searchInput by remember { mutableStateOf("") }
+    var activeSearchQuery by remember { mutableStateOf("") }
     var peakOnly by remember { mutableStateOf(false) }
     var expandedPlantId by remember { mutableStateOf<String?>(null) }
 
@@ -61,10 +64,20 @@ fun GardenAssistantScreen(
             return@Scaffold
         }
 
-        val filteredPlants = remember(advice.recommendedPlants, selectedCategory, peakOnly) {
+        val effectiveQuery = activeSearchQuery.ifBlank { searchInput }.trim()
+        val filteredPlants = remember(advice.recommendedPlants, selectedCategory, selectedRegion, effectiveQuery, peakOnly) {
             advice.recommendedPlants.filter { rec ->
-                (selectedCategory == null || rec.profile.category == selectedCategory) &&
-                    (!peakOnly || rec.isPeakSeason)
+                val p = rec.profile
+                val matchesCat = selectedCategory == null || p.category == selectedCategory
+                val matchesRegion = selectedRegion == PlantRegion.ALL || selectedRegion in p.regions
+                val matchesPeak = !peakOnly || rec.isPeakSeason
+                val matchesQuery = effectiveQuery.isBlank() ||
+                    p.nameEn.contains(effectiveQuery, ignoreCase = true) ||
+                    p.nameBn.contains(effectiveQuery, ignoreCase = true) ||
+                    p.category.labelEn.contains(effectiveQuery, ignoreCase = true) ||
+                    p.basicCareEn.contains(effectiveQuery, ignoreCase = true) ||
+                    p.regions.any { it.labelEn.contains(effectiveQuery, ignoreCase = true) }
+                matchesCat && matchesRegion && matchesPeak && matchesQuery
             }
         }
 
@@ -279,6 +292,62 @@ fun GardenAssistantScreen(
                             )
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = searchInput,
+                                onValueChange = {
+                                    searchInput = it
+                                    activeSearchQuery = it
+                                },
+                                label = {
+                                    Text(if (isBn) "গাছ, ফল, সবজি বা অঞ্চল খুঁজুন..." else "Search plants, regions, decoration...")
+                                },
+                                singleLine = true,
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchInput.isNotEmpty()) {
+                                        IconButton(onClick = {
+                                            searchInput = ""
+                                            activeSearchQuery = ""
+                                        }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("garden_search_input")
+                            )
+                            Button(
+                                onClick = { activeSearchQuery = searchInput.trim() },
+                                modifier = Modifier
+                                    .heightIn(min = 52.dp)
+                                    .testTag("garden_search_button")
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = "Search", modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isBn) "খুঁজুন" else "Search")
+                            }
+                        }
+
+                        LazyRow(
+                            modifier = Modifier.testTag("garden_regions_row"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(PlantRegion.entries) { reg ->
+                                FilterChip(
+                                    selected = selectedRegion == reg,
+                                    onClick = { selectedRegion = reg },
+                                    label = { Text(if (isBn) reg.labelBn else reg.labelEn) },
+                                    modifier = Modifier.testTag("garden_region_chip_${reg.name.lowercase()}")
+                                )
+                            }
+                        }
+
                         LazyRow(
                             modifier = Modifier.testTag("garden_categories_row"),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -333,8 +402,9 @@ fun GardenAssistantScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
+                                    val regionBadges = plant.regions.joinToString(", ") { if (isBn) it.labelBn else it.labelEn }
                                     Text(
-                                        text = "${if (isBn) plant.category.labelBn else plant.category.labelEn} · ${if (isBn) rec.matchReasonBn else rec.matchReasonEn}",
+                                        text = "${if (isBn) plant.category.labelBn else plant.category.labelEn} · $regionBadges · ${if (isBn) rec.matchReasonBn else rec.matchReasonEn}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -316,6 +316,65 @@ object AstronomyCalculator {
         }
     }
 
+    fun calculateSolarSystemPlanets(epochMs: Long): List<SolarSystemPlanet> {
+        val jd = epochMs / 86400000.0 + 2440587.5
+        val d = jd - 2451543.5
+        data class PlanetSpec(
+            val id: String,
+            val name: String,
+            val nameBn: String,
+            val symbol: String,
+            val colorArgb: Long,
+            val a: Double,
+            val l0: Double,
+            val rateDegPerDay: Double,
+            val periodDays: Double,
+            val relSize: Float,
+            val hasRings: Boolean,
+            val moons: Int,
+            val inner: Boolean,
+            val summaryEn: String,
+            val summaryBn: String
+        )
+        val specs = listOf(
+            PlanetSpec("mercury", "Mercury", "বুধ", "☿", 0xFFCBD5E1, 0.387, 252.25, 4.092334, 88.0, 0.38f, false, 0, true, "Closest rocky world to the Sun; fastest 88-day orbit.", "সূর্যের সবচেয়ে কাছের পাথুরে গ্রহ; কক্ষপথ ৮৮ দিনে পূর্ণ হয়।"),
+            PlanetSpec("venus", "Venus", "শুক্র", "♀", 0xFFFEF08A, 0.723, 181.98, 1.602130, 224.7, 0.72f, false, 0, true, "Brightest planet ('Morning/Evening Star') with thick CO₂ clouds.", "সবচেয়ে উজ্জ্বল গ্রহ ('শুকতারা/সন্ধ্যাতারা'); ঘন মেঘে ঢাকা।"),
+            PlanetSpec("earth", "Earth", "পৃথিবী", "⊕", 0xFF38BDF8, 1.000, 100.46, 0.985609, 365.25, 0.78f, false, 1, true, "Our home world at 1.00 AU with liquid oceans & Moon.", "আমাদের বাসযোগ্য গ্রহ (১.০০ AU দূরত্ব ও একটি চাঁদ)।"),
+            PlanetSpec("mars", "Mars", "মঙ্গল", "♂", 0xFFF87171, 1.524, 355.45, 0.524033, 687.0, 0.56f, false, 2, true, "Red Planet with polar ice caps, Olympus Mons & Phobos/Deimos.", "লাল গ্রহ; মেরু বরফ, অলিম্পাস মন্স ও ২টি উপগ্রহ রয়েছে।"),
+            PlanetSpec("jupiter", "Jupiter", "বৃহস্পতি", "♃", 0xFFFDE68A, 5.203, 34.40, 0.083091, 4332.6, 1.45f, false, 95, false, "Largest gas giant with Great Red Spot & 4 Galilean moons.", "সৌরজগতের বৃহত্তম গ্রহ; মহা-লাল বিন্দু ও ৯৫টি উপগ্রহ রয়েছে।"),
+            PlanetSpec("saturn", "Saturn", "শনি", "♄", 0xFFFDBA74, 9.537, 49.94, 0.033459, 10759.2, 1.25f, true, 146, false, "Iconic icy ring system visible even through small telescopes.", "সুদৃশ্য বরফের বলয়যুক্ত গ্রহ; ছোট টেলিস্কোপেই বলয় দেখা যায়।"),
+            PlanetSpec("uranus", "Uranus", "ইউরেনাস", "♅", 0xFF67E8F9, 19.191, 313.23, 0.011732, 30688.5, 0.96f, true, 28, false, "Ice giant tilted 98° on its side with faint vertical rings.", "৯৮° হেলে থাকা নীল-সবুজ বরফ দৈত্য ও ২৮টি উপগ্রহ।"),
+            PlanetSpec("neptune", "Neptune", "নেপচুন", "♆", 0xFF60A5FA, 30.069, 304.88, 0.005981, 60182.0, 0.94f, false, 16, false, "Outermost supersonic-wind blue ice giant at 30 AU.", "সৌরজগতের দূরতম নীল গ্রহ (৩০ AU); প্রবল ঝড়ো বাতাস বয়ে চলে।")
+        )
+        val earthAngle = Math.toRadians(((100.46 + 0.985609 * d) % 360.0 + 360.0) % 360.0)
+        val earthX = cos(earthAngle)
+        val earthY = sin(earthAngle)
+        return specs.map { p ->
+            val deg = ((p.l0 + p.rateDegPerDay * d) % 360.0 + 360.0) % 360.0
+            val rad = Math.toRadians(deg)
+            val px = p.a * cos(rad)
+            val py = p.a * sin(rad)
+            val distFromEarth = if (p.id == "earth") 0.0 else hypot(px - earthX, py - earthY)
+            SolarSystemPlanet(
+                id = p.id,
+                name = p.name,
+                nameBn = p.nameBn,
+                symbol = p.symbol,
+                colorArgb = p.colorArgb,
+                semiMajorAxisAu = p.a,
+                orbitalAngleDeg = deg,
+                distanceFromEarthAu = distFromEarth,
+                orbitalPeriodDays = p.periodDays,
+                relativeSize = p.relSize,
+                hasRings = p.hasRings,
+                moonsCount = p.moons,
+                isInnerPlanet = p.inner,
+                summaryEn = p.summaryEn,
+                summaryBn = p.summaryBn
+            )
+        }
+    }
+
     private fun buildMeteorShowers(
         cal: Calendar,
         latitude: Double,
@@ -398,6 +457,7 @@ object AstronomyCalculator {
         val (sunNx, sunNy) = projectHorizonDome(sunPos.first, sunPos.second)
         val (moonNx, moonNy) = projectHorizonDome(moonAlt, moonAz)
         val showers = buildMeteorShowers(cal, latitude, longitude, epochMs)
+        val solarSystem = calculateSolarSystemPlanets(epochMs)
 
         return SkyMapData(
             epochMs = epochMs,
@@ -409,7 +469,8 @@ object AstronomyCalculator {
             moonNormY = moonNy,
             sunNormX = sunNx,
             sunNormY = sunNy,
-            meteorShowers = showers
+            meteorShowers = showers,
+            solarSystemPlanets = solarSystem
         )
     }
 

@@ -20,10 +20,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.remote.NetworkClient
+import com.example.data.remote.PersonalAiAdvisorClient
 import com.example.data.remote.isConfiguredApiKey
 import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.wallpaper.SkyPulseWallpaperService
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,11 +53,14 @@ fun ApiProviderManagerScreen(
     onOpenAiChat: () -> Unit,
     onOpenNewsRss: () -> Unit,
     onOpenProviderHealth: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    networkClient: NetworkClient? = null
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
+    val scope = rememberCoroutineScope()
+    val advisorClient = remember(networkClient) { networkClient?.let { PersonalAiAdvisorClient(it) } }
     var selectedDomain by remember { mutableStateOf(ApiManagerDomain.ALL) }
 
     var keysDraft by remember(prefs.personalKeys) { mutableStateOf(prefs.personalKeys) }
@@ -598,6 +604,14 @@ fun ApiProviderManagerScreen(
                 // 7. CHAT / AI
                 if (show(ApiManagerDomain.CHAT_AI)) {
                     item {
+                        var isDetectingAi by remember { mutableStateOf(false) }
+                        var aiDetectStatus by remember { mutableStateOf<String?>(null) }
+                        var detectedAiModels by remember(keysDraft.aiProvider) {
+                            mutableStateOf(
+                                advisorClient?.recommendedModelsFor(keysDraft.aiProvider)
+                                    ?: PersonalAiAdvisorClient(NetworkClient()).recommendedModelsFor(keysDraft.aiProvider)
+                            )
+                        }
                         ManagerDomainCard(
                             title = "AI Chat & Today Analysis",
                             subtitle = "ChatGPT, Gemini, OpenRouter, Groq, Claude, DeepSeek or Custom",
@@ -635,17 +649,81 @@ fun ApiProviderManagerScreen(
                                 onValueChange = { keysDraft = keysDraft.copy(personalAiModel = it) },
                                 label = "AI Model ID"
                             )
+                            if (detectedAiModels.isNotEmpty()) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("api_manager_ai_models_row")
+                                ) {
+                                    items(detectedAiModels) { modelId ->
+                                        val activeModel = keysDraft.personalAiModel.ifBlank { keysDraft.aiProvider.defaultModel }
+                                        FilterChip(
+                                            selected = activeModel == modelId,
+                                            onClick = { keysDraft = keysDraft.copy(personalAiModel = modelId) },
+                                            label = { Text(modelId, maxLines = 1) }
+                                        )
+                                    }
+                                }
+                            }
                             ManagerPasteableField(
                                 value = keysDraft.personalAiKey,
-                                onValueChange = {
-                                    keysDraft = keysDraft.copy(
-                                        personalAiKey = it,
-                                        personalAiEnabled = it.isConfiguredApiKey()
-                                    )
+                                onValueChange = { raw ->
+                                    val helper = advisorClient ?: PersonalAiAdvisorClient(NetworkClient())
+                                    val autoProv = helper.detectProviderFromKey(raw)
+                                    keysDraft = if (autoProv != null && autoProv != keysDraft.aiProvider) {
+                                        keysDraft.copy(
+                                            aiProvider = autoProv,
+                                            personalAiEndpoint = autoProv.defaultEndpoint,
+                                            personalAiModel = autoProv.defaultModel,
+                                            personalAiKey = raw,
+                                            personalAiEnabled = raw.isConfiguredApiKey()
+                                        )
+                                    } else {
+                                        keysDraft.copy(
+                                            personalAiKey = raw,
+                                            personalAiEnabled = raw.isConfiguredApiKey()
+                                        )
+                                    }
+                                    if (autoProv != null) aiDetectStatus = "Auto-detected ${autoProv.label} key prefix"
                                 },
                                 label = "Personal AI API Key (${keysDraft.aiProvider.label})",
                                 tag = "input_personal_ai_key"
                             )
+                            FilledTonalButton(
+                                enabled = keysDraft.personalAiKey.isConfiguredApiKey() && !isDetectingAi,
+                                onClick = {
+                                    scope.launch {
+                                        isDetectingAi = true
+                                        val client = advisorClient ?: PersonalAiAdvisorClient(NetworkClient())
+                                        val res = client.autoDetectProviderAndModels(keysDraft)
+                                        res.fold(
+                                            onSuccess = { det ->
+                                                detectedAiModels = det.models
+                                                keysDraft = keysDraft.copy(
+                                                    aiProvider = det.detectedProvider,
+                                                    personalAiEndpoint = det.detectedProvider.defaultEndpoint,
+                                                    personalAiModel = det.recommendedModel,
+                                                    personalAiEnabled = true
+                                                )
+                                                aiDetectStatus = det.statusMessage
+                                            },
+                                            onFailure = { err ->
+                                                aiDetectStatus = "Auto-Detect Failed: ${err.message ?: "Error"}"
+                                            }
+                                        )
+                                        isDetectingAi = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("api_manager_ai_auto_detect_btn")
+                            ) {
+                                Text(if (isDetectingAi) "Detecting Provider & Models..." else "Auto-Detect AI Provider & Models")
+                            }
+                            if (!aiDetectStatus.isNullOrBlank()) {
+                                Text(
+                                    text = aiDetectStatus!!,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             OutlinedButton(
                                 onClick = {
                                     saveAll()

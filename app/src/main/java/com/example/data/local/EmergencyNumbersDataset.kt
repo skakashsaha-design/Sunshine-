@@ -127,10 +127,10 @@ object EmergencyNumbersDataset {
         EmergencyNumberEntry("PL", "Poland", "Numer Alarmowy 112", "Unified Police, Fire & Medical", "112", "National Emergency", "Gov.pl", "2025-10"),
 
         // Bangladesh Divisional, Highway, Disaster, Burn, Poison & Hospital Hotlines
-        EmergencyNumberEntry("BD", "Bangladesh", "Bangladesh Highway Police Control", "Highway Crash & Rescue Dispatch", "+8801320182598", "Police", "Bangladesh Highway Police", "2025-11"),
+        EmergencyNumberEntry("BD", "Bangladesh", "Bangladesh Highway Police Control", "Highway Police Crash & Rescue Dispatch", "+8801320182598", "Police", "Bangladesh Highway Police", "2025-11"),
         EmergencyNumberEntry("BD", "Bangladesh", "Bangladesh Tourist Police", "24/7 Traveler Safety & Rescue", "+8801320158585", "Police", "Tourist Police BD", "2025-11"),
         EmergencyNumberEntry("BD", "Bangladesh", "Bangladesh River Police", "Inland Waterway & Ferry Accident Rescue", "+8801320165555", "Coast Guard", "River Police BD", "2025-11"),
-        EmergencyNumberEntry("BD", "Bangladesh", "Flood Forecasting & Warning Centre (FFWC)", "BWDB River Basin & Flood Monitoring", "+8802222230070", "Disaster Service", "BWDB Bangladesh", "2025-11"),
+        EmergencyNumberEntry("BD", "Bangladesh", "Flood Forecasting & Warning Centre (FFWC)", "Flood Forecasting, BWDB River Basin & Flood Monitoring", "+8802222230070", "Disaster Service", "BWDB Bangladesh", "2025-11"),
         EmergencyNumberEntry("BD", "Bangladesh", "Cyclone Preparedness Programme (CPP)", "Coastal Cyclone Evacuation & Shelter Coordination", "+880248310675", "Disaster Service", "CPP / MoDMR BD", "2025-11"),
         EmergencyNumberEntry("BD", "Bangladesh", "Bangladesh Red Crescent Society (BDRCS)", "Disaster Relief, Blood Bank & First Aid", "+880248310188", "Disaster Service", "BDRCS", "2025-11"),
         EmergencyNumberEntry("BD", "Bangladesh", "DMP Central Control Room", "Dhaka Metropolitan Police Emergency", "+8802223355500", "Police", "Dhaka Metropolitan Police", "2025-11"),

@@ -143,6 +143,78 @@ data class AstronomyReminderEntity(
     fun toDomain() = AstronomyReminderState(eventId, eventTitle, eventEpochMs, enabled)
 }
 
+@Entity(tableName = "weather_notes")
+data class NoteEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val content: String,
+    val categoryName: String,
+    val isPinned: Boolean,
+    val weatherSnapshot: String?,
+    val locationName: String?,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+) {
+    fun toDomain() = WeatherNote(
+        id = id,
+        title = title,
+        content = content,
+        category = runCatching { NoteCategory.valueOf(categoryName) }.getOrDefault(NoteCategory.GENERAL),
+        isPinned = isPinned,
+        weatherSnapshot = weatherSnapshot,
+        locationName = locationName,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    companion object {
+        fun fromDomain(n: WeatherNote) = NoteEntity(
+            id = n.id,
+            title = n.title,
+            content = n.content,
+            categoryName = n.category.name,
+            isPinned = n.isPinned,
+            weatherSnapshot = n.weatherSnapshot,
+            locationName = n.locationName,
+            createdAtEpochMs = n.createdAtEpochMs,
+            updatedAtEpochMs = n.updatedAtEpochMs
+        )
+    }
+}
+
+@Entity(tableName = "clock_alarms")
+data class AlarmEntity(
+    @PrimaryKey val id: String,
+    val hour: Int,
+    val minute: Int,
+    val label: String,
+    val enabled: Boolean,
+    val soundEnabled: Boolean,
+    val createdAtEpochMs: Long
+) {
+    fun toDomain() = AlarmItem(
+        id = id,
+        hour = hour,
+        minute = minute,
+        label = label,
+        enabled = enabled,
+        soundEnabled = soundEnabled,
+        createdAtEpochMs = createdAtEpochMs
+    )
+
+    companion object {
+        fun fromDomain(a: AlarmItem) = AlarmEntity(
+            id = a.id,
+            hour = a.hour,
+            minute = a.minute,
+            label = a.label,
+            enabled = a.enabled,
+            soundEnabled = a.soundEnabled,
+            createdAtEpochMs = a.createdAtEpochMs
+        )
+    }
+}
+
 @Dao
 interface SkyPulseDao {
     @Query("SELECT * FROM saved_locations ORDER BY sortOrder ASC")
@@ -210,6 +282,33 @@ interface SkyPulseDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAstronomyReminder(entity: AstronomyReminderEntity)
+
+    @Query("DELETE FROM cached_payloads")
+    suspend fun clearAllCachedPayloads()
+
+    @Query("SELECT COUNT(*) FROM cached_payloads")
+    suspend fun countCachedPayloads(): Int
+
+    @Query("SELECT COALESCE(SUM(LENGTH(payloadJson)), 0) FROM cached_payloads")
+    suspend fun sumCachedPayloadBytes(): Long
+
+    @Query("SELECT * FROM weather_notes ORDER BY isPinned DESC, updatedAtEpochMs DESC")
+    fun observeNotes(): Flow<List<NoteEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNote(entity: NoteEntity)
+
+    @Query("DELETE FROM weather_notes WHERE id = :id")
+    suspend fun deleteNote(id: String)
+
+    @Query("SELECT * FROM clock_alarms ORDER BY hour ASC, minute ASC")
+    fun observeAlarms(): Flow<List<AlarmEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAlarm(entity: AlarmEntity)
+
+    @Query("DELETE FROM clock_alarms WHERE id = :id")
+    suspend fun deleteAlarm(id: String)
 }
 
 @Database(
@@ -220,9 +319,11 @@ interface SkyPulseDao {
         NotificationLogEntity::class,
         TripPlanEntity::class,
         CustomRssFeedEntity::class,
-        AstronomyReminderEntity::class
+        AstronomyReminderEntity::class,
+        NoteEntity::class,
+        AlarmEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class SkyPulseDatabase : RoomDatabase() {

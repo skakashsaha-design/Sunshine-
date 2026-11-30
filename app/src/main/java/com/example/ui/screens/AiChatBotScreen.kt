@@ -62,6 +62,10 @@ fun AiChatBotScreen(
     var showConfigPanel by remember { mutableStateOf(!personalKeys.personalAiKey.isConfiguredApiKey()) }
     var testStatusMessage by remember { mutableStateOf<String?>(null) }
     var isTestingKey by remember { mutableStateOf(false) }
+    var isDetectingModels by remember { mutableStateOf(false) }
+    var detectedModels by remember(keysDraft.aiProvider) {
+        mutableStateOf(advisorClient.recommendedModelsFor(keysDraft.aiProvider))
+    }
 
     val effectiveKeys = if (keysDraft.personalAiKey.isConfiguredApiKey()) {
         keysDraft.copy(personalAiEnabled = true)
@@ -261,12 +265,23 @@ fun AiChatBotScreen(
                         }
                         OutlinedTextField(
                             value = keysDraft.personalAiKey,
-                            onValueChange = {
-                                keysDraft = keysDraft.copy(
-                                    personalAiKey = it,
-                                    personalAiEnabled = it.isConfiguredApiKey()
-                                )
-                                testStatusMessage = null
+                            onValueChange = { raw ->
+                                val autoProv = advisorClient.detectProviderFromKey(raw)
+                                keysDraft = if (autoProv != null && autoProv != keysDraft.aiProvider) {
+                                    keysDraft.copy(
+                                        aiProvider = autoProv,
+                                        personalAiEndpoint = autoProv.defaultEndpoint,
+                                        personalAiModel = autoProv.defaultModel,
+                                        personalAiKey = raw,
+                                        personalAiEnabled = raw.isConfiguredApiKey()
+                                    )
+                                } else {
+                                    keysDraft.copy(
+                                        personalAiKey = raw,
+                                        personalAiEnabled = raw.isConfiguredApiKey()
+                                    )
+                                }
+                                testStatusMessage = if (autoProv != null) "Auto-detected ${autoProv.label} key prefix" else null
                             },
                             label = { Text("${keysDraft.aiProvider.label} API Key") },
                             singleLine = true,
@@ -276,11 +291,22 @@ fun AiChatBotScreen(
                                         onClick = {
                                             val clip = clipboard.getText()?.text?.trim().orEmpty()
                                             if (clip.isNotBlank()) {
-                                                keysDraft = keysDraft.copy(
-                                                    personalAiKey = clip,
-                                                    personalAiEnabled = clip.isConfiguredApiKey()
-                                                )
-                                                testStatusMessage = null
+                                                val autoProv = advisorClient.detectProviderFromKey(clip)
+                                                keysDraft = if (autoProv != null) {
+                                                    keysDraft.copy(
+                                                        aiProvider = autoProv,
+                                                        personalAiEndpoint = autoProv.defaultEndpoint,
+                                                        personalAiModel = autoProv.defaultModel,
+                                                        personalAiKey = clip,
+                                                        personalAiEnabled = clip.isConfiguredApiKey()
+                                                    )
+                                                } else {
+                                                    keysDraft.copy(
+                                                        personalAiKey = clip,
+                                                        personalAiEnabled = clip.isConfiguredApiKey()
+                                                    )
+                                                }
+                                                testStatusMessage = if (autoProv != null) "Pasted & auto-detected ${autoProv.label}" else null
                                             }
                                         },
                                         modifier = Modifier.size(48.dp)
@@ -318,6 +344,21 @@ fun AiChatBotScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        if (detectedModels.isNotEmpty()) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.testTag("ai_detected_models_row")
+                            ) {
+                                items(detectedModels) { modelId ->
+                                    val activeModel = keysDraft.personalAiModel.ifBlank { keysDraft.aiProvider.defaultModel }
+                                    FilterChip(
+                                        selected = activeModel == modelId,
+                                        onClick = { keysDraft = keysDraft.copy(personalAiModel = modelId) },
+                                        label = { Text(modelId, maxLines = 1) }
+                                    )
+                                }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -339,8 +380,37 @@ fun AiChatBotScreen(
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("ai_chat_save_key")
                             ) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text("Save Key")
+                            }
+                            OutlinedButton(
+                                enabled = keysDraft.personalAiKey.isConfiguredApiKey() && !isDetectingModels,
+                                onClick = {
+                                    scope.launch {
+                                        isDetectingModels = true
+                                        val res = advisorClient.autoDetectProviderAndModels(keysDraft)
+                                        res.fold(
+                                            onSuccess = { det ->
+                                                detectedModels = det.models
+                                                keysDraft = keysDraft.copy(
+                                                    aiProvider = det.detectedProvider,
+                                                    personalAiEndpoint = det.detectedProvider.defaultEndpoint,
+                                                    personalAiModel = det.recommendedModel,
+                                                    personalAiEnabled = true
+                                                )
+                                                onSavePersonalKeys(keysDraft)
+                                                testStatusMessage = det.statusMessage
+                                            },
+                                            onFailure = { err ->
+                                                testStatusMessage = "Auto-Detect Failed: ${err.message ?: "Error"}"
+                                            }
+                                        )
+                                        isDetectingModels = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("ai_auto_detect_btn")
+                            ) {
+                                Text(if (isDetectingModels) "Detecting..." else "Auto-Detect", maxLines = 1)
                             }
                             OutlinedButton(
                                 enabled = keysDraft.personalAiKey.isConfiguredApiKey() && !isTestingKey,
@@ -363,15 +433,15 @@ fun AiChatBotScreen(
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("ai_chat_test_key")
                             ) {
                                 Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isTestingKey) "Testing..." else strings.aiTestConnectionButton)
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isTestingKey) "Testing..." else "Test", maxLines = 1)
                             }
                         }
                         if (!testStatusMessage.isNullOrBlank()) {
                             Text(
                                 text = testStatusMessage!!,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (testStatusMessage!!.startsWith("Test Failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                color = if (testStatusMessage!!.contains("Failed", ignoreCase = true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             )
                         }
                     }

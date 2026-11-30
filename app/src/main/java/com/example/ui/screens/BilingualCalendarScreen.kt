@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.local.CalendarEventsDataset
 import com.example.domain.calc.BanglaCalendarCalculator
+import com.example.domain.calc.HijriCalendarCalculator
 import com.example.domain.i18n.LocalAppStrings
 import com.example.domain.model.*
 import com.example.ui.theme.SeverityLow
@@ -39,7 +40,10 @@ fun BilingualCalendarScreen(
     onAddCustomEvent: (CustomCalendarEvent) -> Unit = {},
     onDeleteCustomEvent: (String) -> Unit = {},
     onToggleEventReminder: (CalendarEventItem, Boolean) -> Unit = { _, _ -> },
-    onPlanEventWeather: (String) -> Unit = {}
+    onPlanEventWeather: (String) -> Unit = {},
+    extraPublicHolidays: List<CalendarEventItem> = emptyList(),
+    isRefreshing: Boolean = false,
+    onRefreshEvents: (Int) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val isBn = prefs.language == AppLanguage.BENGALI
@@ -56,6 +60,9 @@ fun BilingualCalendarScreen(
     val todayD = todayCal.get(Calendar.DAY_OF_MONTH)
     val todayBangla = remember(todayY, todayM, todayD) {
         BanglaCalendarCalculator.toBanglaDate(todayY, todayM, todayD)
+    }
+    val todayHijri = remember(todayY, todayM, todayD) {
+        HijriCalendarCalculator.toHijriDate(todayY, todayM, todayD)
     }
 
     var viewYear by remember { mutableIntStateOf(todayY) }
@@ -91,8 +98,11 @@ fun BilingualCalendarScreen(
         }
     }
 
-    val yearEvents = remember(viewYear, todayY, todayM, todayD, enabledCats, customEventItemsForView, refreshTick) {
-        (CalendarEventsDataset.eventsForYear(viewYear, todayY, todayM, todayD, enabledCats) + customEventItemsForView)
+    val yearEvents = remember(viewYear, todayY, todayM, todayD, enabledCats, customEventItemsForView, extraPublicHolidays, refreshTick) {
+        val baseYearEvents = CalendarEventsDataset.eventsForYear(viewYear, todayY, todayM, todayD, enabledCats)
+        val extraForViewYear = extraPublicHolidays.filter { it.gregorianYear == viewYear }
+        val merged = CalendarEventsDataset.mergeWithPublicHolidays(baseYearEvents, extraForViewYear, enabledCats)
+        (merged + customEventItemsForView)
             .sortedWith(compareBy({ it.gregorianMonth }, { it.gregorianDay }, { it.titleEn }))
     }
     val monthEvents = remember(yearEvents, viewMonth) {
@@ -110,6 +120,7 @@ fun BilingualCalendarScreen(
                 gregorianMonth = ce.month,
                 gregorianDay = ce.day,
                 banglaDate = BanglaCalendarCalculator.toBanglaDate(ce.year, ce.month, ce.day),
+                hijriDate = HijriCalendarCalculator.toHijriDate(ce.year, ce.month, ce.day),
                 category = CalendarEventCategory.INTERNATIONAL,
                 daysUntil = daysUntil,
                 isToday = daysUntil == 0,
@@ -119,8 +130,8 @@ fun BilingualCalendarScreen(
             )
         }
     }
-    val allUpcomingEvents = remember(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode, upcomingCustomEvents, refreshTick) {
-        (CalendarEventsDataset.upcomingEvents(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode) + upcomingCustomEvents)
+    val allUpcomingEvents = remember(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode, upcomingCustomEvents, extraPublicHolidays, refreshTick) {
+        (CalendarEventsDataset.upcomingEvents(todayY, todayM, todayD, enabledCats, activeLocation?.countryCode, extraPublicHolidays) + upcomingCustomEvents)
             .sortedBy { it.daysUntil }
     }
 
@@ -138,6 +149,7 @@ fun BilingualCalendarScreen(
         buildList {
             for (d in 1..daysInMonth) {
                 val bDate = BanglaCalendarCalculator.toBanglaDate(viewYear, viewMonth, d)
+                val hDate = HijriCalendarCalculator.toHijriDate(viewYear, viewMonth, d)
                 val dayEv = monthEvents.filter { it.gregorianDay == d }
                 add(
                     CalendarDayCell(
@@ -145,6 +157,7 @@ fun BilingualCalendarScreen(
                         gregorianMonth = viewMonth,
                         gregorianDay = d,
                         banglaDate = bDate,
+                        hijriDate = hDate,
                         isCurrentMonth = true,
                         isToday = (viewYear == todayY && viewMonth == todayM && d == todayD),
                         events = dayEv
@@ -256,11 +269,20 @@ fun BilingualCalendarScreen(
                             viewMonth = now.get(Calendar.MONTH) + 1
                             selectedDay = now.get(Calendar.DAY_OF_MONTH)
                             refreshTick++
-                            refreshBanner = "${allUpcomingEvents.size} events refreshed"
+                            onRefreshEvents(viewYear)
+                            refreshBanner = if (isBn) {
+                                "${allUpcomingEvents.size}টি ইভেন্ট ও সরকারি ছুটি রিফ্রেশ করা হয়েছে"
+                            } else {
+                                "${allUpcomingEvents.size} events & public holidays refreshed"
+                            }
                         },
                         modifier = Modifier.size(48.dp).testTag("calendar_refresh_btn")
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = strings.refreshLabel)
+                        if (isRefreshing) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = strings.refreshLabel)
+                        }
                     }
                     IconButton(
                         onClick = { showAddEventDialog = true },
@@ -329,6 +351,15 @@ fun BilingualCalendarScreen(
                                 text = if (isBn) todayBangla.formattedBn else "${todayBangla.formattedEn} (${todayBangla.formattedBn})",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (isBn) {
+                                    "হিজরি: ${todayHijri.formattedBn} (${todayHijri.monthNameAr})"
+                                } else {
+                                    "Hijri: ${todayHijri.formattedEn} · ${todayHijri.monthNameAr}"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.testTag("calendar_hijri_display")
                             )
                         }
                     }
@@ -473,7 +504,12 @@ fun BilingualCalendarScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "${BanglaCalendarCalculator.englishMonthName(selectedCell.gregorianMonth)} ${selectedCell.gregorianDay}, ${selectedCell.gregorianYear}  ⇄  ${selectedCell.banglaDate.formattedBn} (${selectedCell.banglaDate.formattedEn})",
+                                        text = buildString {
+                                            append("${BanglaCalendarCalculator.englishMonthName(selectedCell.gregorianMonth)} ${selectedCell.gregorianDay}, ${selectedCell.gregorianYear}  ⇄  ${selectedCell.banglaDate.formattedBn}")
+                                            selectedCell.hijriDate?.let { hd ->
+                                                append("  ·  ${if (isBn) hd.formattedBn else hd.formattedEn}")
+                                            }
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.weight(1f)
@@ -571,7 +607,12 @@ fun BilingualCalendarScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "${BanglaCalendarCalculator.englishMonthName(ev.gregorianMonth)} ${ev.gregorianDay}, ${ev.gregorianYear} · ${ev.banglaDate.formattedBn}",
+                                        text = buildString {
+                                            append("${BanglaCalendarCalculator.englishMonthName(ev.gregorianMonth)} ${ev.gregorianDay}, ${ev.gregorianYear} · ${ev.banglaDate.formattedBn}")
+                                            ev.hijriDate?.let { hd ->
+                                                append(" · ${if (isBn) hd.formattedBn else hd.formattedEn}")
+                                            }
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary
                                     )

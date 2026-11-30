@@ -36,6 +36,7 @@ class NotificationHelper(
         const val CHANNEL_ASTRONOMY = "skypulse_astronomy"
         const val CHANNEL_GARDEN = "skypulse_garden"
         const val CHANNEL_ONGOING = "skypulse_ongoing"
+        const val CHANNEL_ALARM = "skypulse_alarm"
         const val ID_ONGOING_WEATHER = 1005
 
         fun detectIncomingWeatherWarning(
@@ -156,6 +157,10 @@ class NotificationHelper(
             NotificationChannel(CHANNEL_ONGOING, "Ongoing Live Weather Bar", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Persistent status bar weather and active alert readout"
                 setShowBadge(false)
+            },
+            NotificationChannel(CHANNEL_ALARM, "Clock Alarms & Timers", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Scheduled clock alarms and countdown timer completion alerts"
+                enableVibration(true)
             }
         )
         mgr.createNotificationChannels(channels)
@@ -514,6 +519,40 @@ class NotificationHelper(
             bigText = body,
             iconSpec = NotificationIconResolver.forAstronomyEvent()
         )
+        return true
+    }
+
+    fun dispatchAlarmOrTimerNotification(
+        id: Int,
+        title: String,
+        body: String,
+        playSound: Boolean = true
+    ): Boolean {
+        if (!hasNotificationPermission()) return false
+        ensureChannels()
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            id,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val iconSpec = NotificationIconResolver.forAstronomyEvent()
+        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
+            .setSmallIcon(iconSpec.smallIconRes)
+            .setColor(iconSpec.accentColorArgb)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setSilent(!playSound)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        runCatching {
+            NotificationManagerCompat.from(context).notify(id, builder.build())
+        }
         return true
     }
 }

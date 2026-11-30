@@ -524,6 +524,102 @@ object DisasterGuideDataset {
                 "Do NOT step into flooded basements or alleys near fallen utility poles."
             ),
             matchedDisasterCategories = setOf(DisasterCategory.FLOOD)
+        ),
+        DisasterSurvivalGuide(
+            id = "chemical_hazmat",
+            title = "Chemical Spill, Gas Leak & Hazmat Cloud",
+            emoji = "☢️",
+            group = "Temp & Air",
+            immediateRule = "Move immediately UPWIND and UPHILL away from strange odors or colored plumes; seal windows & AC vents if ordered to shelter-in-place.",
+            beforeTips = listOf(
+                "Keep plastic sheeting, duct tape, N95 masks, and clean bottled water inside your emergency room.",
+                "Know how to shut off your home's gas line and HVAC air intake fans quickly."
+            ),
+            duringTips = listOf(
+                "If indoors: lock all doors/windows, turn off fans/AC/exhaust vents, and seal gaps around doors with damp towels & tape.",
+                "If exposed on skin/eyes: remove outer clothing into a sealed bag and flush skin/eyes with clean running water for 15–20 minutes."
+            ),
+            afterTips = listOf(
+                "Do not return to evacuated zones until environmental responders declare air and tap water safe."
+            ),
+            avoidDonts = listOf(
+                "Never drive through dense mysterious fog/smoke clouds or light matches/switches near suspected gas leaks.",
+                "Never eat exposed produce or drink unsealed water after a chemical plume."
+            ),
+            matchedAlertCategories = setOf(AlertCategory.OTHER),
+            matchedDisasterCategories = setOf(DisasterCategory.OTHER)
+        ),
+        DisasterSurvivalGuide(
+            id = "biological_outbreak",
+            title = "Infectious Outbreak & Waterborne Epidemic",
+            emoji = "🦠",
+            group = "Medical & Power",
+            immediateRule = "Boil or chlorinate all drinking water after floods, wash hands frequently with soap, and isolate fever/diarrhea cases early with ORS hydration.",
+            beforeTips = listOf(
+                "Stock Oral Rehydration Salts (ORS), water-purification tablets, soap, alcohol sanitizer, and N95/surgical masks.",
+                "Keep mosquito nets repaired to block dengue/malaria spikes following monsoon rains."
+            ),
+            duringTips = listOf(
+                "Bring drinking water to a full rolling boil for at least 1 minute (3 minutes at high altitude).",
+                "Seek clinic care promptly for persistent high fever, severe dehydration, or bloody diarrhea."
+            ),
+            afterTips = listOf(
+                "Drain stagnant flowerpot/roof puddles after storms to eliminate Aedes mosquito breeding sites."
+            ),
+            avoidDonts = listOf(
+                "Do NOT drink untreated flood-contaminated tube-well water or eat unwashed raw street food during outbreaks.",
+                "Do NOT self-medicate antibiotics without medical guidance."
+            ),
+            matchedAlertCategories = setOf(AlertCategory.OTHER),
+            matchedDisasterCategories = setOf(DisasterCategory.OTHER)
+        ),
+        DisasterSurvivalGuide(
+            id = "avalanche_glof",
+            title = "Avalanche & Glacial Lake Outburst (GLOF)",
+            emoji = "🏔️",
+            group = "Geo & Tsunami",
+            immediateRule = "Move laterally off steep snow slopes or sprint perpendicular uphill out of mountain river valleys immediately at deep rumbling sounds.",
+            beforeTips = listOf(
+                "Check mountain weather & avalanche bulletins before trekking steep slopes above 30° incline.",
+                "Carry an avalanche whistle, thermal foil blanket, and high-visibility outer layer."
+            ),
+            duringTips = listOf(
+                "If caught in snow slide: discard heavy poles/gear, 'swim' aggressively toward the surface, and cup one hand over mouth/nose to create an air pocket.",
+                "For glacial flood surges: abandon valley floor roads & bridges immediately for rocky high ridges."
+            ),
+            afterTips = listOf(
+                "Watch for secondary snow slides or dammed river surges; treat survivors gently for hypothermia."
+            ),
+            avoidDonts = listOf(
+                "Do NOT camp on dry riverbeds below mountain glaciers or beneath overhanging snow cornices."
+            ),
+            matchedAlertCategories = setOf(AlertCategory.SNOW, AlertCategory.FLASH_FLOOD, AlertCategory.LANDSLIDE),
+            matchedDisasterCategories = setOf(DisasterCategory.LANDSLIDE, DisasterCategory.FLOOD)
+        ),
+        DisasterSurvivalGuide(
+            id = "building_fire_smoke",
+            title = "Structural Fire, Smoke & Crowd Stampede",
+            emoji = "🔥",
+            group = "Medical & Power",
+            immediateRule = "Stay LOW below toxic smoke where cooler air remains, check closed door handles with back of hand before opening, and never use elevators.",
+            beforeTips = listOf(
+                "Always note two stair exits whenever entering hotels, shopping malls, high-rises, or stadiums.",
+                "Keep an ABC dry-chemical fire extinguisher and smoke alarm battery checked at home."
+            ),
+            duringTips = listOf(
+                "Crawl low under smoke with a damp cloth over nose and mouth toward nearest illuminated stairwell.",
+                "If trapped: close door, stuff wet towels at bottom gap, and signal brightly at window for Fire Service rescue.",
+                "In dense panicking crowds: keep arms folded protectively over chest, move diagonally toward edges, stay on your feet."
+            ),
+            afterTips = listOf(
+                "Once outside, move well clear of glass facades and falling debris; never re-enter for belongings."
+            ),
+            avoidDonts = listOf(
+                "Never take elevators during fire alarms or open a door whose metal handle feels hot.",
+                "Never throw water on electrical or cooking-oil pan fires (smother with lid or use extinguisher)."
+            ),
+            matchedAlertCategories = setOf(AlertCategory.WILDFIRE),
+            matchedDisasterCategories = setOf(DisasterCategory.WILDFIRE)
         )
     )
 

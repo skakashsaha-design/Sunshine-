@@ -6,10 +6,13 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.calc.BanglaCalendarCalculator
 import com.example.domain.calc.GeoUtils
+import com.example.domain.calc.HijriCalendarCalculator
 import com.example.domain.model.AirQualityData
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.WeatherAlert
@@ -62,6 +65,29 @@ class AlertWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.widget_alert)
+            views.setOnClickPendingIntent(R.id.widget_root, SkyPulseWidgetUpdater.launchIntent(context))
+            mgr.updateAppWidget(id, views)
+        }
+    }
+}
+
+class ClockWeatherWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val localTime = SimpleDateFormat("HH:mm", Locale.US).format(Date(now))
+        val utcFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val utcTime = utcFmt.format(Date(now))
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH) + 1
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        val bangla = BanglaCalendarCalculator.toBanglaDate(y, m, d).formattedEn
+        val hijri = HijriCalendarCalculator.toHijriDate(y, m, d).formattedEn
+        ids.forEach { id ->
+            val views = RemoteViews(context.packageName, R.layout.widget_clock_weather)
+            views.setTextViewText(R.id.widget_clock_time, localTime)
+            views.setTextViewText(R.id.widget_clock_dates, "$bangla · $hijri")
+            views.setTextViewText(R.id.widget_clock_world, "UTC $utcTime · Tap for SkyPulse")
             views.setOnClickPendingIntent(R.id.widget_root, SkyPulseWidgetUpdater.launchIntent(context))
             mgr.updateAppWidget(id, views)
         }
@@ -162,5 +188,40 @@ object SkyPulseWidgetUpdater {
             v.setOnClickPendingIntent(R.id.widget_root, pi)
             mgr.updateAppWidget(id, v)
         }
+
+        // 6. Clock, Bangla/Hijri Calendar & World Time Widget
+        val clockIds = mgr.getAppWidgetIds(ComponentName(context, ClockWeatherWidgetProvider::class.java))
+        if (clockIds.isNotEmpty()) {
+            val nowMs = System.currentTimeMillis()
+            val tz = runCatching { TimeZone.getTimeZone(weather.location.timezoneId) }.getOrDefault(TimeZone.getDefault())
+            val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMs }
+            val localClockFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }
+            val utcFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            val localTimeStr = localClockFmt.format(Date(nowMs))
+            val utcStr = utcFmt.format(Date(nowMs))
+            val y = cal.get(Calendar.YEAR)
+            val m = cal.get(Calendar.MONTH) + 1
+            val d = cal.get(Calendar.DAY_OF_MONTH)
+            val bangla = BanglaCalendarCalculator.toBanglaDate(y, m, d).formattedEn
+            val hijri = HijriCalendarCalculator.toHijriDate(y, m, d).formattedEn
+            clockIds.forEach { id ->
+                val v = RemoteViews(context.packageName, R.layout.widget_clock_weather)
+                v.setTextViewText(R.id.widget_clock_time, localTimeStr)
+                v.setTextViewText(R.id.widget_clock_temp, curTemp)
+                v.setTextViewText(R.id.widget_clock_dates, "$bangla · $hijri")
+                v.setTextViewText(R.id.widget_clock_world, "${weather.location.name} · ${weather.current.conditionLabel} · UTC $utcStr")
+                v.setOnClickPendingIntent(R.id.widget_root, pi)
+                mgr.updateAppWidget(id, v)
+            }
+        }
+    }
+
+    fun requestPinWidget(context: Context, providerClass: Class<out AppWidgetProvider>): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val mgr = AppWidgetManager.getInstance(context)
+        if (!mgr.isRequestPinAppWidgetSupported) return false
+        return runCatching {
+            mgr.requestPinAppWidget(ComponentName(context, providerClass), null, null)
+        }.getOrDefault(false)
     }
 }

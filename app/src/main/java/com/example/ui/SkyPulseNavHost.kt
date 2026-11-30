@@ -55,6 +55,8 @@ object Routes {
     const val API_MANAGER = "api_manager"
     const val GARDEN_ASSISTANT = "garden_assistant"
     const val CALENDAR_EVENTS = "calendar_events"
+    const val NOTES = "notes"
+    const val CLOCK_TOOLS = "clock_tools"
 }
 
 private data class TopTab(
@@ -111,6 +113,11 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
     val lifestyleSafetyReport by viewModel.lifestyleSafetyReport.collectAsStateWithLifecycle()
     val gardenAdvice by viewModel.gardenAdvice.collectAsStateWithLifecycle()
     val astronomyExploreEpochMs by viewModel.astronomyExploreEpochMs.collectAsStateWithLifecycle()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val alarms by viewModel.alarms.collectAsStateWithLifecycle()
+    val cacheStats by viewModel.cacheStats.collectAsStateWithLifecycle()
+    val calendarPublicHolidays by viewModel.calendarPublicHolidays.collectAsStateWithLifecycle()
+    val isRefreshingCalendar by viewModel.isRefreshingCalendar.collectAsStateWithLifecycle()
     var plannedEventIsoDate by remember { mutableStateOf<String?>(null) }
 
     val navController = rememberNavController()
@@ -231,7 +238,9 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onOpenEmergencyNumbers = { navController.navigate(Routes.EMERGENCY_NUMBERS) },
                                     onOpenLifestyleHealth = { navController.navigate(Routes.LIFESTYLE_HEALTH) },
                                     onOpenGarden = { navController.navigate(Routes.GARDEN_ASSISTANT) },
-                                    onOpenCalendar = { navController.navigate(Routes.CALENDAR_EVENTS) }
+                                    onOpenCalendar = { navController.navigate(Routes.CALENDAR_EVENTS) },
+                                    onOpenNotes = { navController.navigate(Routes.NOTES) },
+                                    onOpenClockTools = { navController.navigate(Routes.CLOCK_TOOLS) }
                                 )
                             }
 
@@ -311,7 +320,9 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onOpenGarden = { navController.navigate(Routes.GARDEN_ASSISTANT) },
                                     onOpenCalendar = { navController.navigate(Routes.CALENDAR_EVENTS) },
                                     onToggleSound = { viewModel.toggleAmbientSound(it) },
-                                    onSendTestNotification = { viewModel.sendQuickViewNotificationNow() }
+                                    onSendTestNotification = { viewModel.sendQuickViewNotificationNow() },
+                                    onOpenNotes = { navController.navigate(Routes.NOTES) },
+                                    onOpenClockTools = { navController.navigate(Routes.CLOCK_TOOLS) }
                                 )
                             }
 
@@ -342,7 +353,8 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onOpenAiChat = { navController.navigate(Routes.AI_CHAT) },
                                     onOpenNewsRss = { navController.navigate(Routes.NEWS_RSS) },
                                     onOpenProviderHealth = { navController.navigate(Routes.PROVIDERS) },
-                                    onBack = { navController.popBackStack() }
+                                    onBack = { navController.popBackStack() },
+                                    networkClient = viewModel.container.networkClient
                                 )
                             }
 
@@ -516,7 +528,41 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onPlanEventWeather = { iso ->
                                         plannedEventIsoDate = iso
                                         navController.navigate(Routes.TRIP_PLANNER)
-                                    }
+                                    },
+                                    extraPublicHolidays = calendarPublicHolidays,
+                                    isRefreshing = isRefreshingCalendar,
+                                    onRefreshEvents = { year -> viewModel.refreshCalendarEvents(year) }
+                                )
+                            }
+
+                            composable(Routes.NOTES) {
+                                NotesScreen(
+                                    notes = notes,
+                                    prefs = prefs,
+                                    weatherState = weatherState,
+                                    onSaveNote = { id, title, content, cat, snap ->
+                                        viewModel.saveNote(id, title, content, cat, snap)
+                                    },
+                                    onTogglePin = { viewModel.togglePinNote(it) },
+                                    onDeleteNote = { viewModel.deleteNote(it) },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(Routes.CLOCK_TOOLS) {
+                                ClockToolsScreen(
+                                    activeLocation = activeLocation,
+                                    prefs = prefs,
+                                    alarms = alarms,
+                                    onAddWorldCity = { viewModel.addWorldClockCity(it) },
+                                    onRemoveWorldCity = { viewModel.removeWorldClockCity(it) },
+                                    onUpsertAlarm = { h, m, label, sound, id ->
+                                        viewModel.upsertAlarm(h, m, label, sound, id)
+                                    },
+                                    onToggleAlarm = { alarm, en -> viewModel.toggleAlarm(alarm, en) },
+                                    onDeleteAlarm = { viewModel.deleteAlarm(it) },
+                                    onTimerFinished = { label -> viewModel.fireTimerDoneNotification(label) },
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
 
@@ -618,7 +664,11 @@ fun SkyPulseRoot(viewModel: MainViewModel) {
                                     onOpenApiManager = { navController.navigate(Routes.API_MANAGER) },
                                     onSendTestNotification = { viewModel.sendQuickViewNotificationNow() },
                                     onSendMorningBriefing = { viewModel.sendMorningBriefingNow() },
-                                    onBack = { navController.popBackStack() }
+                                    onBack = { navController.popBackStack() },
+                                    cacheStats = cacheStats,
+                                    onRefreshCacheStats = { viewModel.refreshCacheStats() },
+                                    onClearCache = { viewModel.clearAllCaches() },
+                                    onUpdateBatterySaver = { en, auto -> viewModel.updateBatterySaver(en, auto) }
                                 )
                             }
 

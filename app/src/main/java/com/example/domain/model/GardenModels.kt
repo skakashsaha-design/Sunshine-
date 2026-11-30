@@ -9,7 +9,22 @@ enum class PlantCategory(
     FRUIT("Fruits", "ফল"),
     FLOWER("Flowers", "ফুল"),
     TREE("Trees", "গাছপালা"),
-    CONTAINER("Container Plants", "টবের গাছ")
+    CONTAINER("Container Plants", "টবের গাছ"),
+    DECORATION("Decoration & Indoor", "সৌন্দর্যবর্ধক ও ইনডোর")
+}
+
+enum class PlantRegion(
+    val labelEn: String,
+    val labelBn: String
+) {
+    ALL("All Regions", "সব অঞ্চল"),
+    BANGLADESH_LOCAL("BD & Bengal", "বাংলাদেশ ও বাংলা"),
+    INDIAN("Indian", "ভারতীয়"),
+    WESTERN("Western", "পাশ্চাত্য"),
+    AMERICAN("American", "আমেরিকান"),
+    JAPANESE("Japanese", "জাপানি"),
+    SOUTH_AFRICAN("South African", "দক্ষিণ আফ্রিকান"),
+    SOUTH_AMERICAN("South American", "দক্ষিণ আমেরিকান")
 }
 
 enum class ClimateBand(
@@ -46,7 +61,8 @@ data class PlantProfile(
     val tropicalMonths: Set<Int>,
     val temperateNorthMonths: Set<Int>,
     val temperateSouthMonths: Set<Int>,
-    val containerFriendly: Boolean = false
+    val containerFriendly: Boolean = false,
+    val regions: Set<PlantRegion> = setOf(PlantRegion.BANGLADESH_LOCAL)
 )
 
 data class PlantRecommendation(

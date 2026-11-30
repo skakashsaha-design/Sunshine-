@@ -375,3 +375,155 @@ fun SeverityChip(severity: AlertSeverity, modifier: Modifier = Modifier) {
         )
     }
 }
+
+enum class WeatherGlyphType(val label: String) {
+    CYCLONE("Cyclone"),
+    HEATWAVE("Heatwave"),
+    HAIL("Hail / Ice"),
+    FROST("Night Frost"),
+    DUST_HAZE("Dust / Haze"),
+    SOLAR_FLARE("Solar Flare"),
+    TSUNAMI("Tsunami"),
+    TREMOR("Earthquake")
+}
+
+@Composable
+fun WeatherDetailGlyph(
+    type: WeatherGlyphType,
+    size: Dp = 28.dp,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.36f
+        when (type) {
+            WeatherGlyphType.CYCLONE -> {
+                drawCircle(tint, radius = r * 0.25f, center = Offset(cx, cy))
+                drawArc(
+                    color = tint,
+                    startAngle = -30f,
+                    sweepAngle = 200f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r, cy - r * 0.85f),
+                    size = Size(r * 2f, r * 1.7f),
+                    style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = tint.copy(alpha = 0.78f),
+                    startAngle = 150f,
+                    sweepAngle = 200f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r * 0.7f, cy - r * 0.55f),
+                    size = Size(r * 1.4f, r * 1.1f),
+                    style = Stroke(width = w * 0.07f, cap = StrokeCap.Round)
+                )
+            }
+            WeatherGlyphType.HEATWAVE -> {
+                val hotColor = Color(0xFFEF4444)
+                drawCircle(hotColor, radius = r * 0.45f, center = Offset(cx, cy - h * 0.08f))
+                for (i in 0 until 8) {
+                    val ang = i * Math.PI / 4.0
+                    drawLine(
+                        color = Color(0xFFF59E0B),
+                        start = Offset(cx + (r * 0.62f * cos(ang)).toFloat(), cy - h * 0.08f + (r * 0.62f * sin(ang)).toFloat()),
+                        end = Offset(cx + (r * 0.96f * cos(ang)).toFloat(), cy - h * 0.08f + (r * 0.96f * sin(ang)).toFloat()),
+                        strokeWidth = w * 0.07f,
+                        cap = StrokeCap.Round
+                    )
+                }
+                drawLine(
+                    color = hotColor,
+                    start = Offset(w * 0.22f, h * 0.82f),
+                    end = Offset(w * 0.78f, h * 0.82f),
+                    strokeWidth = w * 0.08f,
+                    cap = StrokeCap.Round
+                )
+            }
+            WeatherGlyphType.HAIL -> {
+                drawStyledCloud(cx, cy - h * 0.1f, w * 0.58f, Color(0xFFCBD5E1), IconPackPreset.MATERIAL_M3)
+                for (i in 0..2) {
+                    val hx = w * (0.3f + i * 0.2f)
+                    val hy = h * (0.70f + (i % 2) * 0.1f)
+                    drawCircle(Color(0xFF38BDF8), radius = w * 0.065f, center = Offset(hx, hy))
+                }
+            }
+            WeatherGlyphType.FROST -> {
+                val ice = Color(0xFF67E8F9)
+                for (i in 0 until 3) {
+                    val ang = i * Math.PI / 3.0
+                    val dx = (r * cos(ang)).toFloat()
+                    val dy = (r * sin(ang)).toFloat()
+                    drawLine(ice, Offset(cx - dx, cy - dy), Offset(cx + dx, cy + dy), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+                }
+            }
+            WeatherGlyphType.DUST_HAZE -> {
+                val dust = Color(0xFFD97706)
+                for (row in 0..2) {
+                    val y = h * (0.3f + row * 0.2f)
+                    drawLine(dust.copy(alpha = 0.85f - row * 0.15f), Offset(w * 0.18f, y), Offset(w * 0.82f, y), strokeWidth = w * 0.075f, cap = StrokeCap.Round)
+                }
+            }
+            WeatherGlyphType.SOLAR_FLARE -> {
+                drawCircle(Color(0xFFFBBF24), radius = r * 0.55f, center = Offset(cx, cy))
+                drawArc(
+                    color = Color(0xFFF97316),
+                    startAngle = -50f,
+                    sweepAngle = 140f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r * 1.05f, cy - r * 1.05f),
+                    size = Size(r * 2.1f, r * 2.1f),
+                    style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+                )
+            }
+            WeatherGlyphType.TSUNAMI -> {
+                val wave = Color(0xFF0EA5E9)
+                val path = Path().apply {
+                    moveTo(w * 0.14f, h * 0.72f)
+                    cubicTo(w * 0.28f, h * 0.22f, w * 0.65f, h * 0.20f, w * 0.74f, h * 0.52f)
+                    cubicTo(w * 0.58f, h * 0.45f, w * 0.48f, h * 0.62f, w * 0.86f, h * 0.72f)
+                }
+                drawPath(path, wave, style = Stroke(width = w * 0.09f, cap = StrokeCap.Round))
+            }
+            WeatherGlyphType.TREMOR -> {
+                val quake = Color(0xFFDC2626)
+                val path = Path().apply {
+                    moveTo(w * 0.12f, cy)
+                    lineTo(w * 0.30f, cy)
+                    lineTo(w * 0.40f, h * 0.22f)
+                    lineTo(w * 0.54f, h * 0.78f)
+                    lineTo(w * 0.66f, h * 0.36f)
+                    lineTo(w * 0.75f, cy)
+                    lineTo(w * 0.88f, cy)
+                }
+                drawPath(path, quake, style = Stroke(width = w * 0.08f, cap = StrokeCap.Round))
+            }
+        }
+    }
+}
+
+@Composable
+fun MetricProvenanceChip(
+    isCalculated: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val label = if (isCalculated) "APP-CALC" else "VERIFIED"
+    val color = if (isCalculated) Color(0xFFB45309) else Color(0xFF15803D)
+    Surface(
+        modifier = modifier,
+        color = color.copy(alpha = 0.16f),
+        shape = RoundedCornerShape(6.dp)
+    ) {
+        Text(
+            text = label,
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
